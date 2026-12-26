@@ -124,17 +124,26 @@ function Phone() {
   );
 }
 
-function Key({ color }: { color: string }) {
+/** A game controller with a chat bubble popping out of it: the Discord bot for squad games. */
+function Bot({ color }: { color: string }) {
   return (
     <>
-      <mesh castShadow rotation={[Math.PI / 2, 0, 0]} position={[-0.42, 0, 0]}><torusGeometry args={[0.3, 0.1, 14, 28]} /><M color={color} metal={0.6} rough={0.3} /></mesh>
-      <RoundedBox args={[0.95, 0.15, 0.13]} radius={0.05} smoothness={2} position={[0.3, 0, 0]} castShadow><M color={color} metal={0.6} rough={0.3} /></RoundedBox>
-      {[0.55, 0.7].map((x, i) => (
-        <RoundedBox key={x} args={[0.1, i ? 0.18 : 0.26, 0.13]} radius={0.03} smoothness={2} position={[x, -0.14 - (i ? 0 : 0.04), 0]} castShadow><M color={color} metal={0.6} rough={0.3} /></RoundedBox>
+      {/* controller: body, two grips, d-pad and four buttons */}
+      <RoundedBox args={[1.0, 0.26, 0.45]} radius={0.1} smoothness={3} position={[0, -0.3, 0]} castShadow><M color={palette.dark} rough={0.5} /></RoundedBox>
+      {[-0.45, 0.45].map((x) => (
+        <mesh key={x} position={[x, -0.33, 0.08]} castShadow><sphereGeometry args={[0.24, 14, 10]} /><M color={palette.dark} rough={0.5} /></mesh>
       ))}
-      {/* key ring with a little tag */}
-      <mesh rotation={[0, Math.PI / 2, 0]} position={[-0.78, 0, 0]}><torusGeometry args={[0.13, 0.02, 8, 20]} /><M color="#C9CED6" metal={0.8} rough={0.25} /></mesh>
-      <RoundedBox args={[0.2, 0.3, 0.04]} radius={0.04} smoothness={2} position={[-0.92, -0.2, 0]} rotation={[0, 0, -0.3]}><M color={palette.cream} /></RoundedBox>
+      <mesh position={[-0.28, -0.16, 0]}><boxGeometry args={[0.2, 0.04, 0.06]} /><M color={palette.cream} /></mesh>
+      <mesh position={[-0.28, -0.16, 0]}><boxGeometry args={[0.06, 0.04, 0.2]} /><M color={palette.cream} /></mesh>
+      {[[0.22, 0], [0.34, 0], [0.28, -0.07], [0.28, 0.07]].map(([x, z]) => (
+        <mesh key={`${x}${z}`} position={[x, -0.15, z]}><sphereGeometry args={[0.04, 8, 6]} /><M color={palette.yellow} emissive={palette.yellow} /></mesh>
+      ))}
+      {/* chat bubble with three typing dots */}
+      <RoundedBox args={[0.95, 0.6, 0.16]} radius={0.1} smoothness={3} position={[0.1, 0.42, 0]} castShadow><M color={color} /></RoundedBox>
+      <mesh position={[-0.2, 0.1, 0]} rotation={[0, 0, Math.PI / 4]}><boxGeometry args={[0.18, 0.18, 0.14]} /><M color={color} /></mesh>
+      {[-0.2, 0.1, 0.4].map((x) => (
+        <mesh key={x} position={[x, 0.42, 0.09]}><sphereGeometry args={[0.07, 10, 8]} /><M color={palette.cream} emissive="#BFF3F0" /></mesh>
+      ))}
     </>
   );
 }
@@ -153,7 +162,7 @@ export function ProjectProp({ kind, color }: { kind: Project['prop']; color: str
       {kind === 'house' && <House color={color} />}
       {kind === 'coins' && <Coins color={color} />}
       {kind === 'sofa' && <Sofa color={color} />}
-      {kind === 'key' && <Key color={color} />}
+      {kind === 'bot' && <Bot color={color} />}
       {kind === 'phone' && <Phone />}
     </group>
   );

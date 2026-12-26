@@ -90,18 +90,18 @@ const monuments: ((add: Add) => void)[] = [
     add('wood', box(0.1, 0.42, 0.4), M(0.6, 0, 2.05));
     add('wood', box(1.5, 0.38, 0.08), M(0, 0.52, 2.25));
   },
-  // RentWheels: a bronze jeep on its plinth under a blue arch, with a road sign
+  // Z-bot: a chat bubble with three glowing "typing" dots on a post, and a game controller at its foot
   (add) => {
-    add('bronze', box(1.1, 0.5, 2.0), M(0, TOP + 0.32, 0.45));
-    add('bronze', box(1.0, 0.45, 0.95), M(0, TOP + 0.82, 0.1));
-    add('dark', box(0.9, 0.3, 0.05), M(0, TOP + 0.92, 0.6));
-    for (const [x, z] of [[-0.62, -0.2], [0.62, -0.2], [-0.62, 1.1], [0.62, 1.1]]) add('dark', new THREE.CylinderGeometry(0.34, 0.34, 0.22, 16).rotateZ(Math.PI / 2), M(x, TOP + 0.34, z));
-    add('glow', ball(0.1, 8, 6), M(-0.35, TOP + 0.55, 1.45));
-    add('glow', ball(0.1, 8, 6), M(0.35, TOP + 0.55, 1.45));
-    add('p4', torus(1.0, 0.11, Math.PI, 8, 28), M(0, 0.45, -0.75));
-    add('bronze', cyl(0.07, 0.07, 2.6, 8), M(-0.9, TOP, -0.45));
-    add('p4', box(0.85, 0.45, 0.07), M(-0.5, TOP + 2.2, -0.45));
-    add('cream', box(0.4, 0.07, 0.08), M(-0.5, TOP + 2.38, -0.4));
+    add('bronze', cyl(0.09, 0.12, 1.3, 10), M(0, TOP, -0.25));
+    add('navy', box(2.05, 1.3, 0.22), M(0, TOP + 1.23, -0.3));
+    add('p4', box(1.9, 1.15, 0.32), M(0, TOP + 1.3, -0.25));
+    add('p4', box(0.32, 0.32, 0.3), M(-0.55, TOP + 1.18, -0.25, 0, 0, Math.PI / 4));
+    for (const x of [-0.5, 0, 0.5]) add('cyan', ball(0.14, 10, 8), M(x, TOP + 1.88, -0.08));
+    add('dark', box(1.0, 0.28, 0.45), M(0, TOP, 0.55));
+    for (const x of [-0.45, 0.45]) add('dark', ball(0.26, 12, 8), M(x, TOP + 0.18, 0.62));
+    add('cream', box(0.22, 0.05, 0.07), M(-0.3, TOP + 0.28, 0.55));
+    add('cream', box(0.07, 0.05, 0.22), M(-0.3, TOP + 0.28, 0.55));
+    for (const [x, z] of [[0.24, 0.55], [0.36, 0.55], [0.3, 0.47], [0.3, 0.63]]) add('goldGlow', ball(0.045, 8, 6), M(x, TOP + 0.3, z));
   },
   // AgentMon: a robot guardian holding up a glowing phone
   (add) => {

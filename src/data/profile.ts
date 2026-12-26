@@ -16,7 +16,7 @@ export type Project = {
   /** optional screenshot (e.g. '/projects/kasirai.jpg' in public/); without one the card shows a coloured cover */
   image?: string;
   /** which little 3D prop sits on the project pad */
-  prop: 'register' | 'house' | 'coins' | 'sofa' | 'key' | 'phone';
+  prop: 'register' | 'house' | 'coins' | 'sofa' | 'bot' | 'phone';
 };
 
 export const profile = {
@@ -26,7 +26,7 @@ export const profile = {
   location: 'Kendal, Central Java, Indonesia',
   email: 'donojomi@gmail.com',
   summary:
-    'Full stack developer specializing in Next.js and Laravel, building AI-integrated SaaS. I ship products end-to-end, from schema design and REST APIs to AI integration, payment gateways, and Docker/Nginx deployment. My flagship, KasirAI, is a live multi-tenant SaaS POS platform for Indonesian SMEs with subscription billing, an AI assistant and 346 passing backend tests. I build with AI coding agents like Claude Code while personally owning the critical logic, and I do all of this while working full-time and finishing my Information Systems degree.',
+    'Full stack developer specializing in Next.js and Laravel, building AI-integrated SaaS. I ship products end-to-end, from schema design and REST APIs to AI integration, payment gateways, and Docker/Nginx deployment. My flagship, KasirAI, is a live multi-tenant SaaS POS platform for Indonesian SMEs with subscription billing, an AI assistant and 346 passing backend tests. I build with AI coding agents like Claude Code while personally owning the critical logic, and I did all of this while working full-time and completing my Information Systems degree. Open to Junior Software Engineer roles, remote or on-site.',
   links: {
     github: 'https://github.com/saifudinreza',
     linkedin: 'https://linkedin.com/in/saifudin-reza-y2003',
@@ -110,49 +110,47 @@ export const projects: Project[] = [
     prop: 'sofa',
   },
   {
-    id: 'rentwheels',
-    name: 'RentWheels',
-    tagline: 'Vehicle rental booking',
-    year: '2025',
+    id: 'zbot',
+    name: 'Z-bot',
+    tagline: 'Discord bot for Mobile Legends squad games',
+    year: '2026',
     color: '#3E7BD6',
-    stack: ['HTML', 'Tailwind CSS', 'JavaScript', 'Anime.js'],
+    stack: ['Node.js 22', 'JavaScript', 'discord.js v14', 'SQLite (better-sqlite3)', 'Slash commands'],
     highlights: [
-      'Multi-step booking flow: pick a motorbike or car, set dates and locations, then add ID details with a document upload',
-      'Bank transfer and e-wallet payment options, with an automatic booking summary at the end',
+      'Invite friends by DM with Gas, Nanti and Nggak bisa buttons; the answers are summed up in the channel, and Nanti gets a reminder 15 minutes later',
+      'Saved squads, lobby posts with a Join button, weekly game nights on a schedule, and stats on who plays the most',
+      'Anti-spam limits per invite, per sender and per person, plus a DM opt-out that also stops mentions from scheduled games',
+      'Admin moderation from a phone (roles, nicknames, timeout, kick and ban with a confirmation step), logged to a channel',
     ],
-    links: [
-      { label: 'Visit live app', href: 'https://projek-booking-sewa.vercel.app' },
-      { label: 'Source code', href: 'https://github.com/saifudinreza/projek-booking-sewa' },
-    ],
-    prop: 'key',
+    links: [{ label: 'Source code', href: 'https://github.com/saifudinreza/z-bot' }],
+    prop: 'bot',
   },
   {
     id: 'agentmon',
     name: 'AgentMon',
     tagline: 'Review-first phone monitor for coding agents',
     year: '2026',
-    badge: 'In development',
+    badge: 'Beta',
     color: '#7C6FE0',
-    stack: ['TypeScript', 'Node.js 22', 'pnpm monorepo', 'PWA', 'Vitest', 'GitHub Actions'],
+    stack: ['TypeScript', 'Node.js 22', 'pnpm monorepo', 'PWA', 'E2E encryption', 'Vitest', 'GitHub Actions'],
     highlights: [
-      'Monitors Claude Code and Codex from a phone: safe actions run on your rules, risky ones surface with a risk level, a plain-language reason and a diff you swipe per hunk',
-      'Installs through agent hooks, so you still type claude or codex: no replacement command and no account',
-      'Local daemon on 127.0.0.1 with token auth and host checks; hooks are built never to stall the agent',
-      'So far: shared event contract, the daemon and the Claude Code adapter, with CI. Rollback and the phone PWA are next',
+      'Review Claude Code actions from your phone before they run: a diff you accept or reject per hunk (swipe the card), a risk level with its reason, and rules that auto-approve the clearly safe ones',
+      'Turn review after the agent finishes: recap, combined diff, feedback the agent reads, or one-tap rollback to a git checkpoint',
+      'Laptop daemon on 127.0.0.1 with token auth and Host checks; the self-hosted relay only forwards end-to-end encrypted messages between paired devices',
+      'Installs through Claude Code hooks, so there is no replacement command and no account. Beta, installed from the repo; Codex is not supported yet',
     ],
-    // private repository for now, so there is no public link
-    links: [],
+    links: [{ label: 'Source code', href: 'https://github.com/saifudinreza/agentmon' }],
     prop: 'phone',
   },
 ];
 
 export const skillGroups: { title: string; items: string[] }[] = [
-  { title: 'Frontend', items: ['React.js', 'Next.js', 'TypeScript', 'JavaScript (ES6+)', 'Zustand', 'TanStack Query', 'Tailwind CSS', 'Bootstrap', 'HTML5', 'CSS3'] },
-  { title: 'Backend', items: ['Laravel', 'PHP', 'Bun + ElysiaJS', 'RESTful API Design', 'Sanctum Auth', 'MVC Pattern'] },
-  { title: 'Database', items: ['MySQL', 'PostgreSQL', 'Eloquent ORM', 'Drizzle ORM', 'ERD Design', 'Query Optimization'] },
-  { title: 'AI & Integrations', items: ['Groq API', 'OpenRouter', 'Midtrans (multi-tenant)', 'Google OAuth', 'Fonnte WhatsApp API', 'Cloudflare R2'] },
+  { title: 'Frontend', items: ['React.js', 'Next.js', 'TypeScript', 'JavaScript (ES6+)', 'Zustand', 'TanStack Query', 'Tailwind CSS', 'React Three Fiber', 'PWA', 'Bootstrap', 'HTML5', 'CSS3'] },
+  { title: 'Backend', items: ['Laravel', 'PHP', 'Node.js', 'Bun + ElysiaJS', 'Java + Spring Boot', 'RESTful API Design', 'Sanctum Auth', 'MVC Pattern'] },
+  { title: 'Database', items: ['MySQL', 'PostgreSQL', 'SQLite', 'Eloquent ORM', 'Drizzle ORM', 'Spring Data JPA', 'ERD Design', 'Query Optimization'] },
+  { title: 'AI & Integrations', items: ['Groq API', 'OpenRouter', 'Midtrans (multi-tenant)', 'Google OAuth', 'Fonnte WhatsApp API', 'Cloudflare R2', 'discord.js'] },
   { title: 'AI Coding Agents', items: ['Claude Code', 'Claude Code hooks', 'OpenCode', 'Google Antigravity', 'Agent skills & MCP', 'Spec-driven development'] },
-  { title: 'DevOps & Testing', items: ['Git', 'GitHub', 'Docker', 'Nginx', 'PHP-FPM', 'Vercel', 'Render', 'PHPUnit + Pest', 'bun test', 'Postman'] },
+  { title: 'DevOps & Testing', items: ['Git', 'GitHub', 'GitHub Actions', 'Docker', 'Nginx', 'PHP-FPM', 'Vercel', 'Render', 'pnpm monorepo', 'PHPUnit + Pest', 'Vitest', 'bun test', 'Postman'] },
 ];
 
 /** Short labels printed on the knockable crates in the warehouse */
@@ -162,7 +160,7 @@ export const crateSkills = [
 ];
 
 export const education = [
-  { title: 'Bachelor of Information Systems', place: 'Universitas Terbuka (Open University)', detail: '8th semester · Expected graduation 2026' },
+  { title: 'Bachelor of Information Systems', place: 'Universitas Terbuka (Open University)', detail: 'Graduated 2026' },
   { title: 'Senior High School', place: 'SMA Muhammadiyah Imam Syuhodo (Islamic Boarding School)', detail: '' },
 ];
 

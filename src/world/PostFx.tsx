@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BrightnessContrast, Bloom, EffectComposer, HueSaturation, N8AO, SMAA, TiltShift2, ToneMapping, Vignette } from '@react-three/postprocessing';
-import { BlendFunction, Effect, ToneMappingMode } from 'postprocessing';
+import { BlendFunction, Effect, ShaderPass, ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
 
 /**
@@ -36,6 +36,41 @@ class SplitToneEffect extends Effect {
   }
 }
 
+/**
+ * Blacks out broken pixels (NaN or infinite) before the bloom sees them. The bloom blurs across the whole screen, so
+ * a single one, from any material, would otherwise turn the entire frame black: the flashes along the island's edge
+ * (#73). It tests the bits because shader compilers may optimise isnan() away.
+ */
+function createPixelGuard() {
+  return new ShaderPass(
+    new THREE.ShaderMaterial({
+      name: 'PixelGuard',
+      glslVersion: THREE.GLSL3,
+      uniforms: { inputBuffer: { value: null } },
+      vertexShader: /* glsl */ `
+      out vec2 vUv;
+      void main() {
+        vUv = position.xy * 0.5 + 0.5;
+        gl_Position = vec4(position.xy, 1.0, 1.0);
+      }`,
+      fragmentShader: /* glsl */ `
+      uniform highp sampler2D inputBuffer;
+      in vec2 vUv;
+      layout(location = 0) out highp vec4 outColor;
+      void main() {
+        highp vec4 c = texture(inputBuffer, vUv);
+        bvec4 broken = equal(floatBitsToUint(c) & 0x7f800000u, uvec4(0x7f800000u));
+        outColor = any(broken) ? vec4(0.0, 0.0, 0.0, 1.0) : c;
+      }`,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+      blending: THREE.NoBlending,
+    }),
+    'inputBuffer',
+  );
+}
+
 // Ambient occlusion is by far the most expensive pass (about half the frame on an integrated GPU), so it
 // starts on and switches itself off for good if the first few seconds average under this frame rate.
 const AO_MIN_FPS = 50;
@@ -50,6 +85,7 @@ const AO_TRIAL_SECONDS = 3;
 export function PostFx() {
   const [ao, setAo] = useState(true);
   const splitTone = useMemo(() => new SplitToneEffect('#3F9098', '#F4B577', 0.2), []);
+  const pixelGuard = useMemo(() => createPixelGuard(), []);
   const trial = useRef({ time: 0, frames: 0, done: false });
 
   useFrame((_, dt) => {
@@ -68,6 +104,7 @@ export function PostFx() {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {ao ? <N8AO halfRes quality="performance" aoRadius={1.6} distanceFalloff={0.6} intensity={2.2} color="#3A2A1C" /> : <></>}
+      <primitive object={pixelGuard} />
       <Bloom mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.25} intensity={0.72} />
       {/* a light tilt-shift: the band around the car stays sharp, the top and bottom of the view soften like a
           miniature. It blurs before tone mapping and grading so every colour step sees the same image. */}

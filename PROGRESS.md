@@ -11,9 +11,9 @@
 
 ## Current Status
 
-**Overall status:** Audit selesai, menunggu persetujuan milestone pertama  
-**Current milestone:** Milestone 0 — Audit (kode selesai; uji perangkat/GPU pemilik tertunda)  
-**Last updated:** 2026-11-04
+**Overall status:** Semua fitur visual (#49–#57) dan milestone 1, 2, 4, 5, 6 sudah di-merge  
+**Current milestone:** Milestone 3 (#37) dan 7 (#41): menunggu pengukuran FPS dan uji perangkat asli oleh pemilik  
+**Last updated:** 2026-12-27
 
 ### Status legend
 
@@ -30,8 +30,8 @@
 | Milestone | Scope | Status | GitHub |
 |---|---|---|---|
 | 0 — Audit | ISSUE-000 | IN PROGRESS | — |
-| 1 — Stability | ISSUE-014, 020 | IN PROGRESS (PR open) | #32 |
-| 2 — Visual overhaul | ISSUE-001 to 003 (2a-2d) | IN PROGRESS: 2a-2c done; 2d PR open | #33 (2a), #34 (2b), #35 (2c), #36 (2d) |
+| 1 — Stability | ISSUE-014, 020 | MERGED; Firefox dan HP asli belum diuji | #32 |
+| 2 — Visual overhaul | ISSUE-001 to 003 (2a-2d) | MERGED (2a-2d) | #33 (2a), #34 (2b), #35 (2c), #36 (2d) |
 | 3 — Performance | ISSUE-017, 018, 016 | IN PROGRESS: leak audit done, FPS pengukuran menunggu pemilik | #37 |
 | 4 — Driving | ISSUE-004 to 007 | DONE kecuali playtest manusia | #38 |
 | 5 — Portfolio | ISSUE-008 to 009 | DONE kecuali thumbnail proyek | #39 |
@@ -100,9 +100,9 @@ Diisi dari pemeriksaan kode 2026-11-04.
 | Framework | Vite 8 + React 19 + TypeScript 6, Zustand 5 | Chunk utama (88 kB gzip) tidak memuat three.js |
 | 3D engine / renderer | three 0.186 lewat React Three Fiber 9 + drei, postprocessing (N8AO, Bloom, TiltShift, SMAA) | Chunk Scene 3,5 MB (1,2 MB gzip), PostFx 340 kB |
 | Physics engine | Rapier (@react-three/rapier) | Gaya berkendara diatur manual di `Car.tsx` (gaya dorong, hambatan, anti-slide) |
-| Vehicle controller | `world/Car.tsx`, state per-frame di `carState` | MAX 13 / boost 19 m/s, tanpa drift sungguhan |
-| Camera | Follow + smoothing, zoom scroll, orbit drag, intro | Tanpa tes tabrakan kamera |
-| Input system | Keyboard, sentuh, gamepad (`store.ts`) | Tombol interaksi Enter, bukan E |
+| Vehicle controller | `world/Car.tsx`, state per-frame di `carState` | MAX 13 / boost 19 m/s, dengan drift (#38) |
+| Camera | Follow + smoothing, zoom scroll, orbit drag, intro | Raycast menarik kamera mendekat bila terhalang (#38) |
+| Input system | Keyboard, sentuh, gamepad (`store.ts`) | Tombol interaksi E atau Enter (#39) |
 | Asset formats | Tanpa GLB; geometri/tekstur prosedural, font TTF/JSON, og.jpg (public 434 KB) | Musik latar menunggu file |
 | UI system | HTML/CSS di luar Canvas: HUD, Menu, BigMap, Classic, SpotCard | Classic = fallback tanpa WebGL |
 | Hosting / deployment | Vercel (known deployment URL) | |
@@ -141,11 +141,20 @@ _Add reproducible bugs, blockers, and relevant browser/device details here._
 - ~~Linter: peringatan~~ Koreksi: audit awal menyebut 4 peringatan, padahal ada 55 (hampir semua `react/immutability` dan `react/purity` di `src/world`, pola normal R3F). Ditangani di #32: aturan itu dimatikan untuk `src/world`, sisanya diperbaiki; lint kini 0 peringatan.
 - ~~Tidak ada ErrorBoundary / handler `webglcontextlost`~~ Ditambahkan di #32 (ErrorBoundary, context lost, loader lambat 30 dtk), diuji untuk chunk diblokir, error render, dan context lost.
 - Chunk Scene 3,5 MB memicu peringatan ukuran Vite.
-- FPS, mobile asli, Firefox, dan konsol browser belum diverifikasi.
+- FPS, mobile asli, dan Firefox belum diverifikasi. Konsol sudah dicek di Edge dan Brave (#41).
+- Kedip hitam di tepi pulau (#73): perbaikan #76 sudah live, menunggu konfirmasi pemilik. Detail di [ISSUE-edge-flicker.md](./ISSUE-edge-flicker.md).
 
 ---
 
 ## Development Log
+
+### 2026-12-27 (proyek dan dokumen, #77)
+- RentWheels diganti Z-bot, lengkap dengan prop dan monumennya; AgentMon menjadi Beta dengan link repo publik; ringkasan profil, skill, dan pendidikan diperbarui. Typecheck dan lint lolos; tampilan Z-bot belum dilihat di browser.
+- File issue yang sudah selesai di `issues/` (02–07, 09) dan `issues/README.md` dihapus; 01 dan 08 masih ada.
+
+### 2026-12-26 (kedip hitam, #73 / #76)
+- Penyebab: di High, Bloom menyebarkan satu piksel NaN/Inf ke seluruh layar. #75 (2026-11-06) menutup satu sumbernya; #76 menambah pass `PixelGuard` sebelum Bloom di `PostFx.tsx`.
+- Diuji di Edge headless dengan GPU AMD: titik NaN/Inf suntikan turun dari 100% hitam menjadi sekitar 4,5% (normal); 43 titik di tepi pulau tanpa frame hitam. Kedip asli yang dilaporkan setelah #75 tidak berhasil dimunculkan.
 
 ### 2026-11-04
 - Created the improvement backlog in `ISSUE.md`.
@@ -154,7 +163,7 @@ _Add reproducible bugs, blockers, and relevant browser/device details here._
 - No implementation status has been assumed or marked complete.
 
 ### 2026-11-04 (folder issues/)
-- Folder `issues/` berisi 9 file fitur (satu fitur satu issue, GitHub #49–#57) untuk model AI yang lebih murah: perluasan pulau, rumput, sungai, jembatan, air mancur, monumen proyek, gedung About, air terjun + NPC mandi, loading screen. Urutan dan aturan bersama ada di `issues/README.md`. Folder `features/` yang kembar dihapus, `prompt.txt` dihapus.
+- Folder `issues/` berisi 9 file fitur (satu fitur satu issue, GitHub #49–#57) untuk model AI yang lebih murah: perluasan pulau, rumput, sungai, jembatan, air mancur, monumen proyek, gedung About, air terjun + NPC mandi, loading screen. Urutan dan aturan bersama ada di `issues/README.md` (dihapus di #77, masih ada di riwayat git). Folder `features/` yang kembar dihapus, `prompt.txt` dihapus.
 
 ### 2026-11-04 (M3 / #37, bagian tanpa GPU)
 - **Audit listener:** 18 `addEventListener` vs 13 `removeEventListener`; 5 sisanya disengaja (listener singleton di `sound.ts` dan elemen audio hidup selama halaman; listener canvas di `Scene.tsx` ikut hilang dengan elemennya). Tidak ada kebocoran listener.

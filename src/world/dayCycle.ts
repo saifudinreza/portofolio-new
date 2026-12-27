@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { useStore, type TimeMode } from '../store';
 import { dayState } from './dayState';
 import { palette } from './layout';
+import { updateWaterLight } from './waterLight';
 
 // Day and night. `day.t` runs 0..1 (0 midnight, 0.25 dawn, 0.5 day, 0.75 dusk) and every light, the sky, the fog
 // and the lamps are interpolated between four keyframes. The "day" keyframe holds exactly the values the scene
@@ -166,6 +167,7 @@ export function DayCycle() {
     const s = sampleDay(day.t);
     applyRain(s, day.rain);
     dayState.night = s.night;
+    updateWaterLight(s);
     if (scene.background instanceof THREE.Color) scene.background.copy(s.fog);
     if (scene.fog instanceof THREE.Fog) {
       scene.fog.color.copy(s.fog);

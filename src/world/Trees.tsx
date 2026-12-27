@@ -92,6 +92,10 @@ function layout() {
   return out;
 }
 
+/** Where the trees stand and how wide their shade is, for the blob shadows on Low. */
+let shade: { x: number; z: number; r: number }[] | null = null;
+export const treeShade = () => (shade ??= layout().map((t) => ({ x: t.x, z: t.z, r: 1.5 * t.s })));
+
 /** Trees and big shrubs in five kinds, swaying in the wind and when something brushes or hits them. */
 export function Trees() {
   const velocities = useRef(new Map<Actor, { x: number; z: number; vx: number; vz: number }>());

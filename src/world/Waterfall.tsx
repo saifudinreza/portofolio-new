@@ -11,6 +11,7 @@ import { actors } from './actors';
 import { day } from './dayCycle';
 import { DISPLAY_FONT, Signboard } from './common';
 import { splash } from '../ui/sound';
+import { shareUniforms, waterLight, waterLightGlsl } from './waterLight';
 import { useStore, type Tier } from '../store';
 
 const { box, cyl } = shapes;
@@ -218,8 +219,9 @@ export function Waterfall() {
       depthWrite: false,
       side: THREE.DoubleSide,
       fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: time }]),
+      uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     });
+    shareUniforms(fallMaterial, { uTime: time, uAmbient: waterLight.uAmbient });
     const waterParts: THREE.BufferGeometry[] = [];
     for (const f of FALLS) {
       waterParts.push(curtain(waterfall.cliffX, f.z, f.width, f.drop, POOL_WATER + 0.02));
@@ -241,7 +243,6 @@ export function Waterfall() {
       uniforms: THREE.UniformsUtils.merge([
         THREE.UniformsLib.fog,
         {
-          uTime: time,
           uCenter: { value: new THREE.Vector2(waterfall.x, waterfall.z) },
           uRadii: { value: new THREE.Vector2(waterfall.rx * 1.16, waterfall.rz * 1.16) },
           uImpact: { value: new THREE.Vector2(IMPACT.x, IMPACT.z) },
@@ -250,6 +251,7 @@ export function Waterfall() {
         },
       ]),
     });
+    shareUniforms(poolMaterial, { uTime: time, ...waterLight });
     const poolGeo = new THREE.CircleGeometry(1, 56).rotateX(-Math.PI / 2);
 
     // mist rising from the foot of the main fall: all the motion happens in the vertex shader
@@ -476,6 +478,7 @@ uniform vec2 uRadii;
 uniform vec2 uImpact;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
+${waterLightGlsl}
 varying vec3 vWorld;
 void main() {
   vec2 q = (vWorld.xz - uCenter) / uRadii;
@@ -492,6 +495,12 @@ void main() {
   col += vec3(0.04) * sin(vWorld.x * 3.1 + uTime * 1.3) * sin(vWorld.z * 2.7 - uTime * 1.1);
   float shore = smoothstep(0.78, 1.0, d) * (0.5 + 0.5 * sin(d * 46.0 - uTime * 2.0));
   col = mix(col, vec3(1.0), shore * 0.5);
+  col *= uAmbient;
+  // the sky mirrored at a shallow angle, and the sun glittering on the ripples
+  vec3 v = normalize(cameraPosition - vWorld);
+  vec3 n = normalize(vec3(sin(vWorld.x * 3.1 + uTime * 1.3) * 0.06, 1.0, sin(vWorld.z * 2.7 - uTime * 1.1) * 0.06));
+  col = mix(col, skyReflection(n, v), (0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 4.0)) * 0.7);
+  col += sunGlitter(vWorld.xz, n, v, uTime, distance(cameraPosition, vWorld)) * (1.0 - clamp(churn, 0.0, 1.0));
   float alpha = clamp(mix(0.62, 0.9, depth) + churn * 0.2 + shore * 0.3, 0.0, 0.95);
   gl_FragColor = vec4(col, alpha);
   #include <tonemapping_fragment>

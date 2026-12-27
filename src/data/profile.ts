@@ -13,7 +13,7 @@ export type Project = {
   stack: string[];
   highlights: string[];
   links: ProjectLink[];
-  /** optional screenshot (e.g. '/projects/kasirai.jpg' in public/); without one the card shows a coloured cover */
+  /** optional 16:9 screenshot in public/ as .webp, with a small copy next to it named '-sm.webp' for the board in the world; without one the card shows a coloured cover */
   image?: string;
   /** which little 3D prop sits on the project pad */
   prop: 'register' | 'house' | 'coins' | 'sofa' | 'bot' | 'phone';
@@ -54,6 +54,7 @@ export const projects: Project[] = [
       { label: 'Visit sikasirai.com', href: 'https://sikasirai.com' },
       { label: 'Source code', href: 'https://github.com/saifudinreza/pos-system' },
     ],
+    image: '/projects/kasirai.webp',
     prop: 'register',
   },
   {
@@ -73,6 +74,7 @@ export const projects: Project[] = [
       { label: 'Visit live app', href: 'https://kostku-app-zeta.vercel.app/' },
       { label: 'Source code', href: 'https://github.com/saifudinreza/kostku-app' },
     ],
+    image: '/projects/kostku.webp',
     prop: 'house',
   },
   {
@@ -91,6 +93,7 @@ export const projects: Project[] = [
       { label: 'Visit live app', href: 'https://trust-pay-blush.vercel.app' },
       { label: 'Source code', href: 'https://github.com/saifudinreza/TrustPay' },
     ],
+    image: '/projects/trustpay.webp',
     prop: 'coins',
   },
   {
@@ -107,6 +110,7 @@ export const projects: Project[] = [
       'Full PRD, technical spec and design docs used as context for AI coding agents',
     ],
     links: [{ label: 'Source code', href: 'https://github.com/saifudinreza/Loka-living' }],
+    image: '/projects/loka.webp',
     prop: 'sofa',
   },
   {
@@ -123,6 +127,7 @@ export const projects: Project[] = [
       'Admin moderation from a phone (roles, nicknames, timeout, kick and ban with a confirmation step), logged to a channel',
     ],
     links: [{ label: 'Source code', href: 'https://github.com/saifudinreza/z-bot' }],
+    image: '/projects/zbot.webp',
     prop: 'bot',
   },
   {
@@ -140,6 +145,7 @@ export const projects: Project[] = [
       'Installs through Claude Code hooks, so there is no replacement command and no account. Beta, installed from the repo; Codex is not supported yet',
     ],
     links: [{ label: 'Source code', href: 'https://github.com/saifudinreza/agentmon' }],
+    image: '/projects/agentmon.webp',
     prop: 'phone',
   },
 ];

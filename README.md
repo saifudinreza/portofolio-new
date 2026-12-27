@@ -35,14 +35,16 @@ Graphics quality is **Auto** by default and can be fixed to Low, Medium or High 
 
 | Tier | Resolution | Shadows | Reflections | Post-processing | Grass |
 | --- | --- | --- | --- | --- | --- |
-| Low | DPR ≤ 1 | off | off | off | 45% |
-| Medium | DPR ≤ 1.25 | on | on | off | 75% |
-| High | DPR ≤ 1.75 | on | on | bloom, ACES tone mapping, teal/warm split-tone grade, tilt-shift, vignette, SMAA, adaptive AO | 100% |
+| Low | DPR ≤ 1 (0.75 as Auto's last step) | soft blobs under trees, people, animals and the car | water only | off | 45% |
+| Medium | DPR ≤ 1.25 | on (1024 map) | on | off | 75% |
+| High | DPR ≤ 1.75 | on (2048 map) | on | bloom, ACES tone mapping, teal/warm split-tone grade, tilt-shift, vignette, SMAA, adaptive AO | 100% |
 
-**Auto** starts at Medium on desktop and Low on touch devices, then drei's `PerformanceMonitor` steps it down when the frame rate sits under 48 FPS and up when it holds above 58; after a few back-and-forths it settles on the lower tier. Ambient occlusion (N8AO) on High is tried for a few seconds and drops itself if the frame rate falls under 50 FPS.
+Water mirrors the current sky and glints in the sun on every tier. On Medium and High, paint, chrome and glass reflect a small map baked from the sky as it is right now, baked again when the time of day or the rain changes. Shadows move in whole shadow-map texels, so their edges don't shimmer while driving.
+
+**Auto** starts at Medium on desktop and at Low on touch devices and on machines with 4 GB of memory or 4 cores or fewer, and remembers where it ended up for the next visit. From there drei's `PerformanceMonitor` steps it down when the frame rate sits under 48 FPS and up when it holds above 58; after a few back-and-forths it settles on the lower tier. Ambient occlusion (N8AO) on High is tried for a few seconds and drops itself if the frame rate falls under 50 FPS.
 
 - **Loading in stages.** The page first paints a static loader from `index.html`, then a small React chunk (about 81 kB gzipped) for the UI. The 3D chunk (three.js, R3F, drei, Rapier, the world: about 1.2 MB gzipped) only starts downloading on the first mouse move, touch, key or wheel, or 4 s after the page has loaded, so opening the link costs little and the landing page stays responsive. Post-processing (about 162 kB gzipped) is its own chunk and only loads on High.
-- **No asset files to compress.** Every texture is drawn on a canvas at startup and the car, props and sounds are generated in code, so there are no `.glb`, KTX2 or audio files.
+- **Few asset files.** Textures are drawn on a canvas at startup and the car, props and sounds are generated in code. The only downloads for the world are the people and animals (seven meshopt-compressed `.glb` files, about 770 kB) and the project pictures (`.webp`).
 - **Lighthouse** (production build, Lighthouse 12, landing page): desktop 99 performance / 100 accessibility / 100 best practices / 100 SEO; mobile 87 to 89 performance on repeat runs (one cold first run scored 55) with 100 on the rest. Lighthouse runs headless without a GPU, so these scores describe the landing page before the 3D world loads; the frame rates below describe the world itself.
 - **Frame rate** (production build, driving from Home, 1422×647 at 1.35 DPR, integrated AMD Radeon, Playwright Chromium, median of 6 runs): Low about 55 FPS, Medium about 33, High about 28. The release before the river, foliage, decor, jeep and people upgrade measured 66 / 44 / 35 on the same machine in the same session, so the richer world costs roughly a sixth to a quarter of the frame rate; Auto steps down a tier when it needs to. Most of the remaining cost is the grass and the sheer amount of scenery on screen, not any single object.
 - Driving feels arcade: steering eases off at top speed, the view widens with speed, and a drift (brake plus steering above 6 m/s) lets the tail slide up to about 33 degrees before the grip comes back; an unbroken 2 s drift unlocks an achievement. The camera is pulled in when a solid wall or tower is in the way. Gamepad triggers and sticks have dead zones, so a pad that does not rest at exactly zero never makes the car creep. The car is an open-top **jeep** built from bevelled shapes: a boxy tub and flat bonnet in clearcoat navy, a seven-slot grille between round headlights, a leaning windscreen with dark glass, a roll cage with a glowing LED bar, flared matte-black fenders, running boards, a steel front bumper with a winch, a spare wheel on the tailgate and knobbly off-road tyres on six-spoke beadlock rims. Seats and dash are visible inside, the body squats, dives and leans with the driving, the brake lights flare, a headlight pool lights the ground and the antenna flag flaps. Driving kicks up dust, braking and sliding leave skid marks, the exhaust smokes and boost lights a flame.
@@ -82,9 +84,9 @@ Draw calls and triangles at Home, measured with `?stats` (they don't depend on t
 
 | Tier | Draw calls | Triangles | Heaviest parts |
 | --- | --- | --- | --- |
-| Low | 209 | 523k | grass 224k tris in 1 mesh; zones 180 meshes |
-| Medium | 378 | 920k | grass 420k; the shadow pass nearly doubles the calls |
-| High | 398 | 1.07M | grass 560k; zones 180 meshes, people 77, details 35 |
+| Low | 215 | 662k | grass, in 76 patches so the ones off screen are skipped; zones 255 meshes |
+| Medium | 328 | 1.14M | the shadow pass adds about half as many calls again |
+| High | 396 | 1.26M | as Medium, plus post-processing |
 
 For production, set `VITE_SITE_URL` (for example `https://your-site.vercel.app`) in the Vercel project settings so the Open Graph and Twitter preview image URLs in `index.html` are absolute.
 
@@ -122,7 +124,11 @@ src/
     Zones.tsx            projects, warehouse, about and contact areas
     Pond.tsx             koi pond: water, koi, lily pads, reeds, splashes
     Npc.tsx              people walking the roads: routes, dodging, sitting, knock-downs and getting up
-    people.ts            procedural people: body segments, hair styles, faces, accessories
+    rig.tsx              animated GLB models: recoloured copies, cross-faded clips
+    Wildlife.tsx         deer and foxes that graze, wander and bolt from the jeep
+    BlobShadows.tsx      cheap soft shadows for Low
+    ProjectBoard.tsx     the screens behind the project pads
+    waterLight.ts        sky reflection and sun glitter shared by all the water
     River.tsx            river water, bed, banks, pebbles, reeds, waterfalls and splashes
     Bridge.tsx           wooden bridge over the river, with rails and colliders
     Environment.tsx      ground, roads, ramp, cones, sun
@@ -139,6 +145,6 @@ public/og.jpg            social preview image
 
 ## Credits
 
-Fonts: Archivo Black and DM Sans, SIL Open Font License. Concept inspired by [bruno-simon.com](https://bruno-simon.com). All models (the jeep, people, trees, props) are built in code for this project and every texture is drawn on a canvas at startup, so there are no third-party model or texture files. All sounds (engine, horn, collisions, splashes) are synthesised at runtime with the Web Audio API, so there are no third-party audio files to license.
+Fonts: Archivo Black and DM Sans, SIL Open Font License. Concept inspired by [bruno-simon.com](https://bruno-simon.com). The people, deer and foxes are animated models by [Quaternius](https://quaternius.com) (CC0 1.0), merged to one mesh each, recoloured and compressed (see `public/models/CREDITS.txt`). Everything else (the jeep, trees, buildings, props) is built in code and every texture is drawn on a canvas at startup. The project pictures in `public/projects/` are screenshots of the projects' own front pages. All sounds (engine, horn, collisions, splashes) are synthesised at runtime with the Web Audio API, so there are no third-party audio files to license.
 
 Music: with no files in `public/audio/` the game plays a calm tune generated live in the browser (four soft chords, a pad, a plucked arpeggio and the odd bell; no audio files, nothing to license), after "Start driving", with its own slider in the menu, silent when muted. To use real tracks instead, drop `music-1.mp3` and `music-2.mp3` into `public/audio/` (they play in turn and replace the generated tune) and credit them here: _track, artist, licence_.

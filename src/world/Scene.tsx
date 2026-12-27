@@ -1,7 +1,7 @@
-import { Suspense, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { Canvas } from '@react-three/fiber';
 import { useProgress } from '@react-three/drei';
-import { useStore, type Tier } from '../store';
+import { isTouch, useStore, type Tier } from '../store';
 import './quietThree'; // before Experience: it must run before any geometry is built
 import { Experience } from './Experience';
 import { loading } from './loading';
@@ -27,14 +27,19 @@ function LoadReporter() {
  */
 export default function Scene({ debug }: { debug: boolean }) {
   const tier = useStore((s) => s.tier);
+  const lowRes = useStore((s) => s.lowRes);
+  // Smoothing edges on the canvas took a third of the frame on Low (integrated GPU), and on High the picture goes
+  // through PostFx, where it does nothing. Phones do it almost for free. Fixed when the canvas is made, so a tier
+  // picked later keeps it until the next visit.
+  const [antialias] = useState(() => tier === 'medium' || isTouch());
   return (
     <>
       <LoadReporter />
       <Canvas
-        shadows
-        dpr={[1, MAX_DPR[tier]]}
+        shadows="percentage"
+        dpr={lowRes ? 0.75 : [1, MAX_DPR[tier]]}
         camera={{ fov: 38, near: 0.5, far: 200, position: [30, 26, 46] }}
-        gl={{ antialias: true, powerPreference: 'high-performance' }}
+        gl={{ antialias, powerPreference: 'high-performance' }}
         onCreated={({ gl }) => {
           // The browser can take the GPU away (driver reset, too many contexts). Without this the page just freezes.
           const { setSceneError } = useStore.getState();

@@ -239,11 +239,12 @@ function AboutSitePanel() {
         <li>three.js through React Three Fiber and drei</li>
         <li>Rapier physics (WebAssembly)</li>
         <li>Zustand for the UI state</li>
-        <li>Models, textures and sounds all made in code, with no asset files</li>
+        <li>World, textures and sounds made in code; people and animals are animated 3D models</li>
       </ul>
       <h3>Credits</h3>
       <ul className="menu-list">
         <li>Fonts: Archivo Black and DM Sans (SIL Open Font License)</li>
+        <li>People, deer and foxes: animated models by Quaternius (CC0), recoloured and compressed</li>
         <li>Music: generated live in your browser (no audio files). Licensed tracks put in public/audio/ play instead.</li>
       </ul>
       <p>

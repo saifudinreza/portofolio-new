@@ -31,7 +31,8 @@ Vegetation hues (grass, trees, bushes) live in their own shaders and `foliage.ts
 - Textures are drawn in code (`textures.ts`, `decorTextures.ts`, `foliageTextures.ts`); keep them low-frequency and tinted by the material colour.
 - Shapes are rounded or bevelled (`RoundedBoxGeometry`), low poly with smooth normals. Small props are instanced.
 - Anything that glows (lamps, lighthouse, headlights) uses an emissive material registered with `trackLamp` / `trackHeadlight` so it brightens at night.
-- Shadows come from the sun only; the solid core of a tree casts the canopy's shadow (the leaf cards do not).
+- People and animals are animated low-poly GLB models (`public/models/`, loaded through `rig.tsx`): one mesh each, vertex colours, no textures. Recolour them through their slots rather than adding materials.
+- Shadows come from the sun only (Low has soft blobs instead); the solid core of a tree casts the canopy's shadow (the leaf cards do not).
 
 ## Light and mood
 

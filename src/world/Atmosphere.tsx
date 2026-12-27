@@ -1,29 +1,107 @@
-import { useMemo, useRef } from 'react';
-import { useFrame } from '@react-three/fiber';
-import { Environment, Lightformer } from '@react-three/drei';
+import { useEffect, useMemo, useRef } from 'react';
+import { useFrame, useThree } from '@react-three/fiber';
 import { mossyStoneMaterial, rockGeometry } from './stone';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RIVER_HALF_WIDTH, WORLD_SIZE, palette, riverDistance, rng } from './layout';
-import { daySample, trackCloud } from './dayCycle';
+import { day, daySample, trackCloud } from './dayCycle';
+import { shareUniforms, waterLight, waterLightGlsl } from './waterLight';
 
 const HALF = WORLD_SIZE / 2;
 export const SEA_LEVEL = -1.4;
 
+/** Brightness of the sky and ground halves of the reflection map. */
+const ENV_SKY = 1.3;
+const ENV_GROUND = 0.6;
+const neutral = new THREE.Color();
+
+const envFragment = /* glsl */ `
+uniform vec3 uHorizon;
+uniform vec3 uZenith;
+uniform vec3 uGround;
+uniform vec3 uSunDir;
+uniform vec3 uSunTint;
+varying vec3 vDir;
+void main() {
+  vec3 d = normalize(vDir);
+  vec3 sky = mix(uHorizon, uZenith, pow(clamp(d.y, 0.0, 1.0), 0.55));
+  vec3 col = mix(uGround, sky, smoothstep(-0.06, 0.04, d.y));
+  // the sun with a wide halo, and a bright cloud bank opposite: what gives curved paint and chrome their highlights
+  float s = max(dot(d, uSunDir), 0.0);
+  col += uSunTint * (pow(s, 90.0) * 9.0 + pow(s, 10.0) * 0.7);
+  col += sky * 0.9 * smoothstep(0.12, 0.3, d.y) * smoothstep(0.62, 0.36, d.y) * smoothstep(0.1, 0.8, sin(atan(d.z, d.x) * 3.0 + 1.0));
+  gl_FragColor = vec4(col, 1.0);
+}
+`;
+
 /**
- * Image-based lighting without an HDRI file: a few soft light panels baked once into an env map, used
- * for reflections on the car paint, chrome and glass (and a little fill everywhere else).
+ * Image-based lighting without an HDRI file: the sky as it is right now (colours, sun, sand below) is baked into a
+ * small reflection map for paint, chrome and glass, and baked again only when the time of day or the rain has moved
+ * on enough to notice. Each bake takes one frame a few milliseconds.
  */
 export function EnvLighting() {
-  return (
-    <Environment frames={1} resolution={128} environmentIntensity={0.35}>
-      <color attach="background" args={['#E9D2AA']} />
-      <Lightformer form="rect" intensity={2.2} color="#FFF4E0" position={[0, 10, 0]} scale={[20, 20, 1]} />
-      <Lightformer form="rect" intensity={1.2} color="#FFE2B5" position={[12, 4, 8]} scale={[10, 4, 1]} />
-      <Lightformer form="rect" intensity={0.8} color="#9FD6D0" position={[-12, 3, -6]} scale={[10, 3, 1]} />
-      <Lightformer form="ring" intensity={0.6} color={palette.coral} position={[0, 2, -14]} scale={4} />
-    </Environment>
-  );
+  const { gl, scene } = useThree();
+  const env = useMemo(() => {
+    const material = new THREE.ShaderMaterial({
+      vertexShader: 'varying vec3 vDir;\nvoid main() {\n  vDir = position;\n  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);\n}',
+      fragmentShader: envFragment,
+      side: THREE.BackSide,
+      depthWrite: false,
+      toneMapped: false,
+      uniforms: {
+        uHorizon: { value: new THREE.Color() },
+        uZenith: { value: new THREE.Color() },
+        uGround: { value: new THREE.Color() },
+        uSunDir: { value: new THREE.Vector3() },
+        uSunTint: { value: new THREE.Color() },
+      },
+    });
+    const room = new THREE.Scene();
+    room.add(new THREE.Mesh(new THREE.SphereGeometry(10, 32, 16), material));
+    return { material, room };
+  }, []);
+  const baked = useRef<{ target: THREE.WebGLRenderTarget | null; t: number; rain: number }>({ target: null, t: -1, rain: -1 });
+  const pmrem = useMemo(() => new THREE.PMREMGenerator(gl), [gl]);
+
+  useFrame(() => {
+    const b = baked.current;
+    if (b.target && Math.abs(day.t - b.t) < 0.02 && Math.abs(day.rain - b.rain) < 0.25) return;
+    const u = env.material.uniforms;
+    u.uHorizon.value.copy(daySample.horizon);
+    u.uZenith.value.copy(daySample.zenith);
+    u.uGround.value.copy(daySample.hemiGround).multiplyScalar(0.8);
+    u.uSunDir.value.set(12, daySample.sunHeight, 8).normalize();
+    u.uSunTint.value.copy(daySample.sun).multiplyScalar(Math.min(1, daySample.sunIntensity / 2.5));
+    // Only the colours follow the sky; the strength of the fill light belongs to scene.environmentIntensity (see
+    // dayCycle), and dimming it twice made the nights pitch black. After dark the map leans back to a neutral warm
+    // tone, because a deep blue one turns everything it lights blue.
+    const night = daySample.night;
+    const level = (c: THREE.Color, to: number) => {
+      c.multiplyScalar(Math.min(40, to / Math.max(0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, 0.001)));
+      return c.lerp(neutral.set('#E9D2AA').multiplyScalar(to / 0.66), 0.25 + 0.55 * night);
+    };
+    level(u.uHorizon.value, ENV_SKY * 0.8);
+    level(u.uZenith.value, ENV_SKY);
+    level(u.uGround.value, ENV_GROUND);
+    u.uSunTint.value.multiplyScalar(1 - 0.85 * night);
+    const old = b.target;
+    b.target = pmrem.fromScene(env.room, 0, 0.1, 100, { size: 128 });
+    b.t = day.t;
+    b.rain = day.rain;
+    scene.environment = b.target.texture;
+    old?.dispose();
+  });
+
+  useEffect(() => {
+    const b = baked.current;
+    return () => {
+      scene.environment = null;
+      b.target?.dispose();
+      b.target = null;
+      pmrem.dispose();
+    };
+  }, [scene, pmrem]);
+  return null;
 }
 
 // ---------- sky ----------
@@ -142,6 +220,7 @@ uniform float uTime;
 uniform float uHalf;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
+${waterLightGlsl}
 varying vec3 vWorld;
 void main() {
   // distance from the island's square shore
@@ -150,8 +229,14 @@ void main() {
   vec3 col = mix(uShallow, uDeep, smoothstep(0.0, 22.0, shore));
   float ripple = sin(vWorld.x * 1.3 + uTime * 1.6) * sin(vWorld.z * 1.1 - uTime * 1.3);
   col += vec3(0.06) * smoothstep(0.6, 1.0, ripple);
+  col *= uAmbient;
+  // the sky mirrored at a shallow angle, and the sun glittering on the swell
+  vec3 v = normalize(cameraPosition - vWorld);
+  vec3 n = normalize(vec3(cos(vWorld.x * 0.9 + uTime * 0.9) * 0.08, 1.0, cos(vWorld.z * 0.8 - uTime * 0.7) * 0.08));
+  col = mix(col, skyReflection(n, v), (0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 4.0)) * 0.6);
+  col += sunGlitter(vWorld.xz * 0.6, n, v, uTime, distance(cameraPosition, vWorld));
   float foam = (1.0 - smoothstep(0.0, 3.0, shore)) * (0.6 + 0.4 * sin(shore * 3.0 - uTime * 2.5));
-  col = mix(col, vec3(1.0, 0.98, 0.94), clamp(foam, 0.0, 1.0) * 0.8);
+  col = mix(col, vec3(1.0, 0.98, 0.94) * uAmbient, clamp(foam, 0.0, 1.0) * 0.8);
   gl_FragColor = vec4(col, 1.0);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -163,7 +248,7 @@ void main() {
 export function Sea() {
   const material = useMemo(
     () =>
-      new THREE.ShaderMaterial({
+      shareUniforms(new THREE.ShaderMaterial({
         vertexShader: seaVertex,
         fragmentShader: seaFragment,
         fog: true,
@@ -171,7 +256,7 @@ export function Sea() {
           THREE.UniformsLib.fog,
           { uTime: { value: 0 }, uHalf: { value: HALF + 1.5 }, uShallow: { value: new THREE.Color('#6CC7BA') }, uDeep: { value: new THREE.Color('#2C8C95') } },
         ]),
-      }),
+      }), waterLight),
     [],
   );
   useFrame(({ clock }) => (material.uniforms.uTime.value = clock.elapsedTime));

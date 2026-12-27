@@ -144,7 +144,10 @@ export const projects: Project[] = [
       'Laptop daemon on 127.0.0.1 with token auth and Host checks; the self-hosted relay only forwards end-to-end encrypted messages between paired devices',
       'Installs through Claude Code hooks, so there is no replacement command and no account. Beta, installed from the repo; Codex is not supported yet',
     ],
-    links: [{ label: 'Source code', href: 'https://github.com/saifudinreza/agentmon' }],
+    links: [
+      { label: 'Download', href: 'https://agentmon-site.pages.dev/#unduh' },
+      { label: 'Source code', href: 'https://github.com/saifudinreza/agentmon' },
+    ],
     image: '/projects/agentmon.webp',
     prop: 'phone',
   },

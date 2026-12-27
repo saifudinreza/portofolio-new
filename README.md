@@ -38,11 +38,26 @@ Graphics quality is **Auto** by default and can be fixed to Low, Medium or High 
 | --- | --- | --- | --- | --- | --- |
 | Low | DPR ≤ 1 (0.75 as Auto's last step) | soft blobs under trees, people, animals and the car | water only | off | 45% |
 | Medium | DPR ≤ 1.25 | on (1024 map) | on | off | 75% |
-| High | DPR ≤ 1.75 | on (2048 map) | on | bloom, ACES tone mapping, teal/warm split-tone grade, tilt-shift, vignette, SMAA, adaptive AO | 100% |
+| High | DPR ≤ 1.75 | on (2048 map) | on | bloom, ACES tone mapping, teal/warm split-tone grade, tilt-shift, vignette, SMAA, AO | 100% |
+
+What makes up the look, and where it runs:
+
+| Effect | Low | Medium | High | Where |
+| --- | --- | --- | --- | --- |
+| Procedural noise (grain in colour, roughness and bump) | textures only | yes | yes | `shading.ts`, `textures.ts` |
+| Bump and normal maps, roughness maps | yes | yes | yes | `surfaceTextures.ts`, `textures.ts` |
+| Ambient occlusion | baked into the textures | baked | baked + N8AO | `textures.ts`, `PostFx.tsx` |
+| Directional shadow | soft blobs | yes | yes | `Environment.tsx` |
+| Subsurface scattering (skin, petals, leaves, cloth, koi) | yes | yes | yes | `shading.ts`, `foliage.ts` |
+| Fresnel rim | yes | yes | yes | `shading.ts` |
+| Planar reflection on the pond and the river | sky only | sky only | yes | `Mirror.tsx` |
+| Distance fog | yes | yes | yes | `dayCycle.ts` |
+| Emissive bloom | no | no | yes | `PostFx.tsx` |
+| ACES tone mapping | yes | yes | yes | renderer, `PostFx.tsx` |
 
 Water mirrors the current sky and glints in the sun on every tier. On Medium and High, paint, chrome and glass reflect a small map baked from the sky as it is right now, baked again when the time of day or the rain changes. Shadows move in whole shadow-map texels, so their edges don't shimmer while driving.
 
-**Auto** starts at Medium on desktop and at Low on touch devices and on machines with 4 GB of memory or 4 cores or fewer, and remembers where it ended up for the next visit. From there drei's `PerformanceMonitor` steps it down when the frame rate sits under 48 FPS and up when it holds above 58; after a few back-and-forths it settles on the lower tier. Ambient occlusion (N8AO) on High is tried for a few seconds and drops itself if the frame rate falls under 50 FPS.
+**Auto** starts at Medium on desktop and at Low on touch devices and on machines with 4 GB of memory or 4 cores or fewer, and remembers where it ended up for the next visit. From there drei's `PerformanceMonitor` steps it down when the frame rate sits under 48 FPS and up when it holds above 58; after a few back-and-forths it settles on the lower tier. When Auto is what picked High, ambient occlusion (N8AO) is tried for a few seconds and drops itself if the frame rate falls under 50 FPS; High chosen by hand keeps it.
 
 - **Loading in stages.** The page first paints a static loader from `index.html`, then a small React chunk (about 81 kB gzipped) for the UI. The 3D chunk (three.js, R3F, drei, Rapier, the world: about 1.2 MB gzipped) only starts downloading on the first mouse move, touch, key or wheel, or 4 s after the page has loaded, so opening the link costs little and the landing page stays responsive. Post-processing (about 162 kB gzipped) is its own chunk and only loads on High.
 - **Few asset files.** Textures are drawn on a canvas at startup and the car, props and sounds are generated in code. The only downloads for the world are the people and animals (seven meshopt-compressed `.glb` files, about 770 kB) and the project pictures (`.webp`).

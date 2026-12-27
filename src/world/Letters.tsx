@@ -4,6 +4,10 @@ import { RigidBody, CuboidCollider } from '@react-three/rapier';
 import * as THREE from 'three';
 import { FontLoader, type Font } from 'three/examples/jsm/loaders/FontLoader.js';
 import { TextGeometry } from 'three/examples/jsm/geometries/TextGeometry.js';
+import { shadingDefines } from './shading';
+
+/** three's own defines for a physical material, plus a rim that keeps the letters apart from what is behind them. */
+const PAINT = { STANDARD: '', PHYSICAL: '', ...shadingDefines({ rim: 0.5 }) };
 
 const FONT_URL = '/fonts/archivo-black.typeface.json';
 
@@ -50,7 +54,7 @@ export function Letters({ text, size, depth, position, colors, gap = 0.12 }: Pro
           <RigidBody key={i} position={[x, 0.01, 0]} colliders={false} linearDamping={0.3} angularDamping={0.4} userData={{ material: 'metal' }}>
             <CuboidCollider args={[g.w / 2, g.h / 2, depth / 2 + 0.03]} position={[0, g.h / 2, 0]} mass={0.5} friction={0.9} />
             <mesh geometry={g.geo} castShadow receiveShadow>
-              <meshPhysicalMaterial color={colors[i % colors.length]} roughness={0.35} clearcoat={0.6} clearcoatRoughness={0.15} />
+              <meshPhysicalMaterial defines={PAINT} color={colors[i % colors.length]} roughness={0.35} clearcoat={0.6} clearcoatRoughness={0.15} />
             </mesh>
           </RigidBody>
         );

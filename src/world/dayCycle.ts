@@ -17,9 +17,9 @@ const PRESET_SPEED = 0.25;
 /** scene.environmentIntensity the env map was tuned at (see EnvLighting) */
 const ENV_BASE = 0.35;
 /** fog distances the scene was tuned with (clear weather), and how close it comes in heavy rain */
-export const FOG_NEAR = 50;
-export const FOG_FAR = 115;
-const RAIN_FOG_NEAR = 28;
+export const FOG_NEAR = 32;
+export const FOG_FAR = 120;
+const RAIN_FOG_NEAR = 22;
 const RAIN_FOG_FAR = 80;
 /** rain fades in and out over this many seconds */
 const RAIN_FADE = 5;
@@ -53,10 +53,10 @@ const KEYS: Keyframe[] = [
   },
   {
     // day: the values the rest of the code was written with
-    t: 0.5, sun: '#FFD9A0', sunIntensity: 2.5, sunHeight: 22,
-    hemiSky: '#FFE9CC', hemiGround: '#C08F62', hemiIntensity: 0.92,
+    t: 0.5, sun: '#FFD9A0', sunIntensity: 3.7, sunHeight: 11,
+    hemiSky: '#FFE9CC', hemiGround: '#C08F62', hemiIntensity: 0.5,
     horizon: palette.sky, zenith: '#8FCFD6', fog: palette.sky, sunGlow: 1,
-    lamp: 1, env: 1, headlight: 1, cloud: 1, night: 0,
+    lamp: 1, env: 0.85, headlight: 1, cloud: 1, night: 0,
   },
   {
     t: 0.75, sun: '#FF9E5E', sunIntensity: 1.7, sunHeight: 8,

@@ -8,6 +8,7 @@ import { carState } from './carState';
 import { trackHeadlight } from './dayCycle';
 import { DISPLAY_FONT } from './common';
 import { CAR_SKINS, palette } from './layout';
+import { shade } from './shading';
 import { glowMap, treadMap } from './textures';
 
 // Forward is +z, the car's right is +x (wheel on the right, as in Indonesia).
@@ -40,6 +41,10 @@ function useCarMaterials() {
     const rubber = new THREE.MeshStandardMaterial({ color: '#1F2126', roughness: 0.92, bumpMap: tread, bumpScale: 3 });
     const rim = new THREE.MeshStandardMaterial({ color: '#4A4F58', metalness: 0.6, roughness: 0.35 });
     const flag = new THREE.MeshStandardMaterial({ color: palette.coral, side: THREE.DoubleSide, roughness: 0.7 });
+    for (const m of [paint, cream, teal]) shade(m, { rim: 0.6 });
+    // the dark parts all but vanish in their own shade without an edge
+    for (const m of [plastic, steel, trim, seat, rubber, rim]) shade(m, { rim: 0.3 });
+    shade(flag, { scatter: 0.6 });
     return { paint, cream, teal, glass, chrome, plastic, steel, trim, seat, head, led, tail, rubber, rim, flag };
   }, []);
 }

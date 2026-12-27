@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { shade } from './shading';
 import { WORLD_SIZE, scaled, distanceToSegment, isClear, pondDistance, rng, trails } from './layout';
 import { actors, type Actor } from './actors';
 import { carState } from './carState';
@@ -94,8 +95,8 @@ function layout() {
 }
 
 /** Where the trees stand and how wide their shade is, for the blob shadows on Low. */
-let shade: { x: number; z: number; r: number }[] | null = null;
-export const treeShade = () => (shade ??= layout().map((t) => ({ x: t.x, z: t.z, r: 1.5 * t.s })));
+let shadeSpots: { x: number; z: number; r: number }[] | null = null;
+export const treeShade = () => (shadeSpots ??= layout().map((t) => ({ x: t.x, z: t.z, r: 1.5 * t.s })));
 
 /** Trees and big shrubs in five kinds, swaying in the wind and when something brushes or hits them. */
 export function Trees() {
@@ -137,7 +138,7 @@ export function Trees() {
       const core = new THREE.InstancedMesh(coreGeo, swayMaterial(new THREE.MeshStandardMaterial({ map: foliageFillMap(), vertexColors: true, roughness: 0.95 }), uniforms), mine.length);
       core.customDepthMaterial = trunkDepth;
       core.castShadow = core.receiveShadow = true;
-      const trunk = new THREE.InstancedMesh(trunkGeo, swayMaterial(new THREE.MeshStandardMaterial({ color: kind.bark, map: bark, roughness: 0.95 }), uniforms), mine.length);
+      const trunk = new THREE.InstancedMesh(trunkGeo, swayMaterial(shade(new THREE.MeshStandardMaterial({ color: kind.bark, map: bark, bumpMap: bark, bumpScale: 2, roughness: 0.95 }), { rim: 0.3 }), uniforms), mine.length);
       const canopy = new THREE.InstancedMesh(
         canopyGeo,
         swayMaterial(new THREE.MeshStandardMaterial({ map, alphaTest: 0.5, side: THREE.DoubleSide, vertexColors: true, roughness: 0.85 }), uniforms, true),

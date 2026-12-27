@@ -3,6 +3,7 @@ import { Canvas } from '@react-three/fiber';
 import { useProgress } from '@react-three/drei';
 import { isTouch, useStore, type Tier } from '../store';
 import './quietThree'; // before Experience: it must run before any geometry is built
+import './shading'; // likewise: before any shader is built
 import { Experience } from './Experience';
 import { loading } from './loading';
 

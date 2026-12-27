@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import { Text } from '@react-three/drei';
 import * as THREE from 'three';
+import { shade } from './shading';
 import { bannerPoles, grandStatue, monumentLanterns, palette, projectMonuments, roadSegments, distanceToSegment, riverDistance } from './layout';
 import { projects, profile } from '../data/profile';
 import { M, limb, shapes, softBox, taper, turned } from './geo';
@@ -289,7 +290,7 @@ export function ProjectMonuments() {
     // animated bits: coins orbiting the TrustPay shield, and the flags
     const coinGeo = new THREE.CylinderGeometry(0.28, 0.28, 0.07, 18).rotateX(Math.PI / 2);
     const flagGeo = new THREE.PlaneGeometry(1.2, 0.75, 10, 1).translate(0.6, 0, 0);
-    const flagMat = new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide });
+    const flagMat = shade(new THREE.MeshStandardMaterial({ roughness: 0.8, side: THREE.DoubleSide }), { scatter: 0.6 });
     const uniforms = { uTime: { value: 0 }, uWindStrength: windUniforms.uWindStrength };
     flagMat.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);

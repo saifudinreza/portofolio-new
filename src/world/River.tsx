@@ -468,7 +468,7 @@ export function River() {
     streamMesh.receiveShadow = true;
     const wakeSpots = stream.map((k) => ({ x: k.x, z: k.z, r: k.s * 0.95, p: k.p }));
     for (const b of boulders) {
-      const p = onIsland.reduce((a, c) => (Math.hypot(c.x - b.x, c.z - b.z) < Math.hypot(a.x - b.x, a.z - b.z) ? c : a));
+      const p = onIsland.reduce((a, c) => (Math.hypot(c.x - b.x, c.z - b.z) < Math.hypot(a.x - b.x, a.z - b.z) ? c : a), onIsland[0]);
       if (Math.hypot(p.x - b.x, p.z - b.z) < SHORE) wakeSpots.push({ x: b.x, z: b.z, r: b.s * 1.1, p });
     }
     const wakes = new THREE.Mesh(wakeGeometry(wakeSpots), wakeMaterial(time));

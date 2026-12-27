@@ -72,9 +72,26 @@ export type Tier = 'low' | 'medium' | 'high';
 export type Quality = 'auto' | Tier;
 const QUALITY_KEY = 'zare-world-quality';
 const TIERS: Tier[] = ['low', 'medium', 'high'];
+/** Where Auto ended up last time on this device, so the next visit starts there instead of stuttering its way down again. */
+const AUTO_KEY = 'zare-world-auto-tier';
+function autoStart(): { tier: Tier; lowRes: boolean } {
+  try {
+    const saved = localStorage.getItem(AUTO_KEY);
+    if (saved === 'lowest') return { tier: 'low', lowRes: true };
+    if (saved === 'low' || saved === 'medium' || saved === 'high') return { tier: saved, lowRes: false };
+  } catch {
+    // storage blocked: fall through to the guess
+  }
+  return { tier: guessTier(), lowRes: false };
+}
 
-const isTouch = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
-const autoStartTier = (): Tier => (isTouch() ? 'low' : 'medium');
+export const isTouch = () => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse)').matches;
+/** Phones, tablets and machines with little memory or few cores start on Low; the monitor moves strong ones up. */
+const guessTier = (): Tier => {
+  if (typeof navigator === 'undefined') return 'medium';
+  const memory = (navigator as { deviceMemory?: number }).deviceMemory ?? 8;
+  return isTouch() || memory <= 4 || (navigator.hardwareConcurrency ?? 8) <= 4 ? 'low' : 'medium';
+};
 
 function loadQuality(): Quality {
   try {
@@ -104,6 +121,8 @@ type State = {
   started: boolean;
   quality: Quality;
   tier: Tier;
+  /** Auto only: below Low there is one more step, the same scene drawn at three quarters of the resolution. */
+  lowRes: boolean;
   setQuality: (q: Quality) => void;
   /** Auto mode only: move the tier one step (+1 up, -1 down). */
   stepTier: (dir: 1 | -1) => void;
@@ -151,9 +170,9 @@ type State = {
 export const useStore = create<State>((set, get) => ({
   started: false,
   quality: initialQuality,
-  tier: initialQuality === 'auto' ? autoStartTier() : initialQuality,
+  ...(initialQuality === 'auto' ? autoStart() : { tier: initialQuality, lowRes: false }),
   setQuality: (quality) => {
-    set({ quality, tier: quality === 'auto' ? autoStartTier() : quality });
+    set({ quality, ...(quality === 'auto' ? autoStart() : { tier: quality, lowRes: false }) });
     try {
       localStorage.setItem(QUALITY_KEY, quality);
     } catch {
@@ -162,8 +181,17 @@ export const useStore = create<State>((set, get) => ({
   },
   stepTier: (dir) => {
     if (get().quality !== 'auto') return;
-    const i = TIERS.indexOf(get().tier) + dir;
-    if (i >= 0 && i < TIERS.length) set({ tier: TIERS[i] });
+    if (dir > 0 && get().lowRes) set({ lowRes: false });
+    else if (dir < 0 && get().tier === 'low') set({ lowRes: true });
+    else {
+      const i = TIERS.indexOf(get().tier) + dir;
+      if (i >= 0 && i < TIERS.length) set({ tier: TIERS[i] });
+    }
+    try {
+      localStorage.setItem(AUTO_KEY, get().lowRes ? 'lowest' : get().tier);
+    } catch {
+      // storage blocked: the next visit guesses again
+    }
   },
   loadProgress: 0,
   loadDone: false,

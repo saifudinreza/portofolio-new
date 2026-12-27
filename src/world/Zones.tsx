@@ -1,3 +1,4 @@
+import { Suspense } from 'react';
 import { RoundedBox, Text } from '@react-three/drei';
 import { RigidBody, CuboidCollider } from '@react-three/rapier';
 import { useStore, type Spot } from '../store';
@@ -6,6 +7,8 @@ import { AboutMonument } from './AboutMonument';
 import { aboutArea, contactPads, palette, projectPadPositions, warehouse } from './layout';
 import { BODY_FONT, DISPLAY_FONT, GroundText, Sensor, Signboard } from './common';
 import { ProjectProp } from './Props';
+import { ProjectBoard } from './ProjectBoard';
+import { Optional } from './rig';
 import { woodMap } from './textures';
 
 const sameSpot = (a: Spot | null, b: Spot) => JSON.stringify(a) === JSON.stringify(b);
@@ -50,6 +53,13 @@ function ProjectSpot({ index }: { index: number }) {
       <GroundText position={[x, z + 3.5]} size={0.72} color={palette.navy}>{p.name.toUpperCase()}</GroundText>
       <GroundText position={[x, z + 4.35]} size={0.36} color={palette.woodDark} font={BODY_FONT} maxWidth={8}>{p.tagline}</GroundText>
       {p.badge && <GroundText position={[x, z - 3.3]} size={0.36} color={p.color}>{p.badge.toUpperCase()}</GroundText>}
+      {p.image && (
+        <Optional>
+          <Suspense fallback={null}>
+            <ProjectBoard image={p.image} color={p.color} position={[x, 0, z - 4.2]} />
+          </Suspense>
+        </Optional>
+      )}
       <Sensor position={[x, 1, z]} size={[4.4, 2, 4.4]} onEnter={onEnter} onExit={onExit} />
     </group>
   );

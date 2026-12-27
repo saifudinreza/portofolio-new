@@ -15,22 +15,36 @@ const HALF = WORLD_SIZE / 2;
 /** The sand texture tiles every 4 m, as it did on the 96 m island (24 tiles). */
 const GROUND_REPEAT = Math.round((24 * WORLD_SIZE) / OLD_WORLD_SIZE);
 
+/** Metres of ground the sun's shadow map covers, centred on the car. */
+const SHADOW_SPAN = 52;
+
 /** Soft sun that follows the car so shadows stay crisp without a huge shadow map. */
 export function Lights() {
   const sun = useRef<THREE.DirectionalLight>(null);
   const hemi = useRef<THREE.HemisphereLight>(null);
   const target = useMemo(() => new THREE.Object3D(), []);
+  const snap = useMemo(() => ({ view: new THREE.Matrix4(), inverse: new THREE.Matrix4(), sun: new THREE.Vector3(), origin: new THREE.Vector3(), p: new THREE.Vector3() }), []);
   const tier = useStore((s) => s.tier);
+  // Medium gets half the shadow resolution, which also makes its shadows cheaper to blur
+  const mapSize = tier === 'high' ? 2048 : 1024;
   // above low the environment map adds soft fill too, so the hemisphere light steps down
   const hemiBase = tier === 'low' ? 1.3 : 0.8;
   useFrame(() => {
     if (!sun.current) return;
     // colours and strength follow the time of day; the sun sinks towards the horizon at dawn and dusk
     const d = daySample;
-    sun.current.position.set(carState.x + 12, d.sunHeight, carState.z + 8);
+    // Move the light in whole shadow-map texels as seen from the sun. Sliding it smoothly with the car made every
+    // shadow edge crawl and shimmer while driving.
+    const texel = SHADOW_SPAN / mapSize;
+    snap.view.lookAt(snap.sun.set(12, d.sunHeight, 8), snap.origin, THREE.Object3D.DEFAULT_UP);
+    snap.p.set(carState.x, 0, carState.z).applyMatrix4(snap.inverse.copy(snap.view).invert());
+    snap.p.x = Math.round(snap.p.x / texel) * texel;
+    snap.p.y = Math.round(snap.p.y / texel) * texel;
+    snap.p.applyMatrix4(snap.view);
+    sun.current.position.copy(snap.p).add(snap.sun);
     sun.current.color.copy(d.sun);
     sun.current.intensity = d.sunIntensity;
-    target.position.set(carState.x, 0, carState.z);
+    target.position.copy(snap.p);
     target.updateMatrixWorld();
     if (hemi.current) {
       hemi.current.color.copy(d.hemiSky);
@@ -49,11 +63,14 @@ export function Lights() {
         color="#FFE2B6"
         // the shadow pass re-renders every caster, the first thing to go on low
         castShadow={tier !== 'low'}
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-26}
-        shadow-camera-right={26}
-        shadow-camera-top={26}
-        shadow-camera-bottom={-26}
+        // a new size needs a new shadow map, so the light is rebuilt when it changes
+        key={mapSize}
+        shadow-mapSize={[mapSize, mapSize]}
+        shadow-radius={tier === 'high' ? 2.2 : 1.4}
+        shadow-camera-left={-SHADOW_SPAN / 2}
+        shadow-camera-right={SHADOW_SPAN / 2}
+        shadow-camera-top={SHADOW_SPAN / 2}
+        shadow-camera-bottom={-SHADOW_SPAN / 2}
         shadow-camera-near={1}
         shadow-camera-far={60}
         shadow-bias={-0.0005}

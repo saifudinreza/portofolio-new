@@ -8,6 +8,7 @@ import { SEA_LEVEL } from './Atmosphere';
 import { actors, type Actor } from './actors';
 import { splash } from '../ui/sound';
 import { mossyStoneMaterial, rockGeometry } from './stone';
+import { shareUniforms, waterLight, waterLightGlsl } from './waterLight';
 import { useStore, type Tier } from '../store';
 
 const HALF = WORLD_SIZE / 2;
@@ -18,7 +19,6 @@ const REED_CLUSTERS: Record<Tier, number> = { low: 54, medium: 95, high: 122 };
 /** Rocks sunk into the slope of the bank, and flowers on its upper half: how many to draw per tier. */
 const SLOPE_ROCKS: Record<Tier, number> = { low: 24, medium: 48, high: 80 };
 const BANK_FLOWERS: Record<Tier, number> = { low: 30, medium: 60, high: 100 };
-const SUN = new THREE.Vector3(12, 22, 8).normalize();
 
 /** The part of the river on the island, so meshes stop at the cliff edge where the waterfalls start. */
 const onIsland = riverPath.filter((p) => Math.max(Math.abs(p.x), Math.abs(p.z)) <= HALF + 0.15);
@@ -96,8 +96,7 @@ uniform float uTime;
 uniform float uHalf;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
-uniform vec3 uSky;
-uniform vec3 uSun;
+${waterLightGlsl}
 varying vec3 vWorld;
 varying vec2 vRiver;
 
@@ -119,8 +118,9 @@ void main() {
   float edge = abs(r.x) / uHalf;
   float depth = smoothstep(1.0, 0.2, edge);
   float fresnel = 0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
-  vec3 sky = mix(uSky, vec3(1.0), clamp(reflect(-v, n).y, 0.0, 1.0) * 0.4);
-  float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 120.0);
+  vec3 sky = skyReflection(n, v);
+  vec3 glitter = sunGlitter(vWorld.xz, n, v, uTime, distance(cameraPosition, vWorld));
+  float spec = clamp(max(glitter.r, max(glitter.g, glitter.b)), 0.0, 1.0);
 
   // current lines: thin streaks that slide downstream, fastest mid-river
   float a = r.y - uTime * ${FLOW_SPEED.toFixed(2)} * (0.6 + 0.6 * depth);
@@ -128,8 +128,8 @@ void main() {
   // broken white foam along both banks
   float foam = smoothstep(0.8, 1.0, edge) * (0.55 + 0.45 * sin(r.y * 6.0 - uTime * 3.0 + r.x * 4.0));
 
-  vec3 color = mix(mix(uShallow, uDeep, depth), sky, fresnel * 0.55) + spec * 1.5 + streak * 0.12;
-  color = mix(color, vec3(1.0), foam * 0.65);
+  vec3 color = mix(mix(uShallow, uDeep, depth) * uAmbient, sky, fresnel * 0.75) + glitter + streak * 0.12 * uAmbient;
+  color = mix(color, vec3(uAmbient), foam * 0.65);
   float alpha = clamp(mix(0.55, 0.86, depth) + fresnel * 0.25 + spec + foam * 0.5 + streak * 0.1, 0.0, 1.0);
   gl_FragColor = vec4(color, alpha);
   #include <tonemapping_fragment>
@@ -139,7 +139,7 @@ void main() {
 `;
 
 function waterMaterial(time: THREE.IUniform) {
-  return new THREE.ShaderMaterial({
+  const material = new THREE.ShaderMaterial({
     vertexShader: waterVertex,
     fragmentShader: waterFragment,
     transparent: true,
@@ -148,15 +148,13 @@ function waterMaterial(time: THREE.IUniform) {
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
-        uTime: time,
         uHalf: { value: H },
         uShallow: { value: new THREE.Color('#72C6B9') },
         uDeep: { value: new THREE.Color('#237482') },
-        uSky: { value: new THREE.Color(palette.sky) },
-        uSun: { value: SUN },
       },
     ]),
   });
+  return shareUniforms(material, { uTime: time, ...waterLight });
 }
 
 /** River bed: sand that darkens toward the middle, with caustics drifting downstream. */
@@ -197,6 +195,7 @@ void main() {
 export const fallFragment = /* glsl */ `
 #include <fog_pars_fragment>
 uniform float uTime;
+uniform float uAmbient;
 varying vec2 vUv;
 varying vec3 vWorld;
 void main() {
@@ -208,7 +207,7 @@ void main() {
   vec3 color = mix(vec3(0.53, 0.82, 0.78), vec3(1.0), clamp(streak * 0.7 + vUv.y * 0.6, 0.0, 1.0));
   float side = smoothstep(0.0, 0.08, vUv.x) * smoothstep(1.0, 0.92, vUv.x);
   float alpha = side * clamp(0.55 + streak * 0.4, 0.0, 0.95);
-  gl_FragColor = vec4(color, alpha);
+  gl_FragColor = vec4(color * uAmbient, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -425,8 +424,9 @@ export function River() {
       depthWrite: false,
       side: THREE.DoubleSide,
       fog: true,
-      uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { uTime: time }]),
+      uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
     });
+    shareUniforms(fallMaterial, { uTime: time, uAmbient: waterLight.uAmbient });
     // the path runs from the north mouth to the east mouth, so "outward" is upstream at the start, downstream at the end
     const mouths: [RiverPoint, 1 | -1][] = [[onIsland[0], -1], [onIsland[onIsland.length - 1], 1]];
     const falls = new THREE.Mesh(mergeGeometries(mouths.map(([p, out]) => fallGeometry(p, out)))!, fallMaterial);

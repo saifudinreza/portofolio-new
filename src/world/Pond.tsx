@@ -2,6 +2,7 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { shareUniforms, waterLight, waterLightGlsl } from './waterLight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { palette, pond, pondDistance, rng } from './layout';
 import { actors, type Actor } from './actors';
@@ -17,7 +18,6 @@ const REED_COUNT = 44;
 // Beach opening on the camera side (+z) so the rim doesn't hide the water and the car can drive in.
 const GAP_FROM = Math.PI / 2 - 0.6;
 const GAP_TO = Math.PI / 2 + 0.6;
-const SUN = new THREE.Vector3(12, 22, 8).normalize();
 
 /** World point on the pond ellipse at angle `a` and normalised radius `r` (1 = water's edge). */
 const onEllipse = (a: number, r: number): [number, number] => [pond.x + Math.cos(a) * pond.rx * r, pond.z + Math.sin(a) * pond.rz * r];
@@ -53,8 +53,7 @@ uniform float uTime;
 uniform vec4 uRipples[${MAX_RIPPLES}]; // x, z, start time, strength
 uniform vec3 uShallow;
 uniform vec3 uDeep;
-uniform vec3 uSky;
-uniform vec3 uSun;
+${waterLightGlsl}
 varying vec3 vWorld;
 varying vec2 vLocal;
 
@@ -89,13 +88,14 @@ void main() {
   float r = length(vLocal);
   float depth = smoothstep(1.0, 0.25, r);
   float fresnel = 0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
-  vec3 sky = mix(uSky, vec3(1.0), clamp(reflect(-v, n).y, 0.0, 1.0) * 0.4);
-  float spec = pow(max(dot(reflect(-uSun, n), v), 0.0), 120.0);
+  vec3 sky = skyReflection(n, v);
+  vec3 glitter = sunGlitter(p, n, v, uTime, distance(cameraPosition, vWorld));
+  float spec = clamp(max(glitter.r, max(glitter.g, glitter.b)), 0.0, 1.0);
   float crest = clamp(ripples(p) * 40.0, 0.0, 1.0);
   float foam = smoothstep(0.9, 1.0, r) * (0.55 + 0.45 * sin(uTime * 1.5 + atan(vLocal.y, vLocal.x) * 9.0));
 
-  vec3 color = mix(mix(uShallow, uDeep, depth), sky, fresnel * 0.6) + spec * 1.5 + crest * 0.35;
-  color = mix(color, vec3(1.0), foam * 0.6);
+  vec3 color = mix(mix(uShallow, uDeep, depth) * uAmbient, sky, fresnel * 0.8) + glitter + crest * 0.35 * uAmbient;
+  color = mix(color, vec3(uAmbient), foam * 0.6);
   float alpha = clamp(mix(0.35, 0.62, depth) + fresnel * 0.3 + spec + crest * 0.3 + foam * 0.5, 0.0, 1.0);
   gl_FragColor = vec4(color, alpha);
   #include <tonemapping_fragment>
@@ -118,8 +118,6 @@ function waterMaterial() {
         uRipples: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4()) },
         uShallow: { value: new THREE.Color('#7FCBC0') },
         uDeep: { value: new THREE.Color('#2F7F86') },
-        uSky: { value: new THREE.Color(palette.sky) },
-        uSun: { value: SUN },
       },
     ]),
   });
@@ -215,7 +213,7 @@ export function Pond() {
 
   const scene = useMemo(() => {
     const r = rng(23);
-    const water = waterMaterial();
+    const water = shareUniforms(waterMaterial(), waterLight);
     const time = water.uniforms.uTime;
 
     // Rocky rim with a sandy beach gap.

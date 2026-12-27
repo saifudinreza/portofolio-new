@@ -198,6 +198,9 @@ kbd {
     radial-gradient(circle at 1px 1px, rgba(255, 255, 255, 0.28) 1.2px, transparent 1.4px) 0 0 / 14px 14px,
     linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 55%, #ffffff));
 }
+img.cover { aspect-ratio: 16 / 9; object-position: top; }
+/* a phone held sideways: a strip of the picture, so the project's name still shows without scrolling */
+@media (max-height: 500px) { .card img.cover { aspect-ratio: auto; height: 40px; margin-bottom: 0.4rem; } }
 .cover-mark { position: absolute; right: -0.05em; bottom: -0.28em; font-family: 'Archivo Black'; font-size: 7rem; line-height: 1; color: rgba(255, 255, 255, 0.28); }
 .cover-name { position: absolute; left: 14px; bottom: 10px; font-family: 'Archivo Black'; font-size: 1.35rem; color: #fff; text-shadow: 0 2px 0 rgba(0, 0, 0, 0.15); }
 .project-links { margin-bottom: 0.4rem; }

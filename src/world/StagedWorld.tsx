@@ -23,6 +23,8 @@ import { RiverProps } from './RiverProps';
 import { Waterfall } from './Waterfall';
 import { Bridge } from './Bridge';
 import { Npcs } from './Npc';
+import { Wildlife } from './Wildlife';
+import { Optional } from './rig';
 import { ImpactParticles } from './Impacts';
 import { letterColors } from './layout';
 
@@ -94,8 +96,13 @@ const STAGES: (() => ReactNode)[] = [
     <P n="Project monuments"><ProjectMonuments /></P>
   </>
   ),
-  // 5: people
-  () => <P n="People"><Npcs /></P>,
+  // 5: people and animals
+  () => (
+    <>
+      <Optional><P n="People"><Npcs /></P></Optional>
+      <Optional><P n="Wildlife"><Wildlife /></P></Optional>
+    </>
+  ),
   // 6: the car
   () => (
     <P n="Car">

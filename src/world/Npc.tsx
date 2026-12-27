@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type RefObject } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CapsuleCollider, RigidBody, useRapier, type RapierCollider, type RapierRigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
@@ -6,15 +6,17 @@ import { groundHeight, npcRoutes, palette, pondDistance, riverDistance, RIVER_HA
 import { carState } from './carState';
 import { actors, type Actor } from './actors';
 import { boing } from '../ui/sound';
-import { JOINTS, buildPerson, peopleMaterial, type HairStyle, type Look } from './people';
+import { loadModels, useRig } from './rig';
 
 const WALK_SPEED = 1.3;
 const RUN_SPEED = 4.2;
-const WALK_STRIDE = 0.55; // metres per half gait cycle, so feet don't slide
-const RUN_STRIDE = 0.8;
+/** metres a person covers per second of the walk and run clips at normal speed, so the feet don't slide */
+const WALK_CLIP = 1.15;
+const RUN_CLIP = 3.2;
+const HEIGHT = 1.28;
+/** people further from the car than this keep moving but skip their animation */
+const ANIMATE_WITHIN = 45;
 const TURN_RATE = 6;
-// sitting on the ground with knees up: the hips drop this far and the feet stay planted
-const SIT_DROP = 0.36;
 const ACTOR_RADIUS = 0.6;
 // Car collision box half extents (chassis plus a person's width).
 const HIT_HALF_WIDTH = 0.8;
@@ -28,24 +30,21 @@ const skins = ['#F1C6A0', '#D9A27A', '#A8714F', '#7A4B32'];
 const shirts = [palette.teal, palette.coral, palette.yellow, palette.navy, '#8E6CC8', palette.cream, '#5FA052'];
 const pants = ['#2F3A56', palette.dark, palette.woodDark, '#4A5A3A'];
 const hairs = ['#2A1F1A', '#5A3A22', '#1A1A1E', '#C99A4B', '#8A3B22'];
-const hairStyles: HairStyle[] = ['short', 'long', 'bun', 'curly'];
-const packs = [palette.coral, palette.teal, palette.yellow, '#8E6CC8'];
+const women = ['womancasual', 'woman', 'womantank', 'womandress'] as const;
+loadModels(['man', ...women]);
 
 /** Everyone looks different but the same on every visit: all picks come from the route index. */
-function lookFor(seed: number, hat: boolean, swim = false): Look {
+function lookFor(seed: number, swim = false) {
   const skin = skins[seed % skins.length];
+  // swimmers are in trunks: the shirt is the colour of their skin
+  const man = swim || seed % 2 === 0;
+  const shirt = swim ? skin : shirts[(seed * 3 + 1) % shirts.length];
+  const hair = hairs[(seed * 7 + 3) % hairs.length];
   return {
-    skin,
-    // swimmers are bare-chested in shorts: the shirt is the colour of their skin
-    shirt: swim ? skin : shirts[(seed * 3 + 1) % shirts.length],
-    pants: pants[(seed * 5 + 2) % pants.length],
-    hair: hairs[(seed * 7 + 3) % hairs.length],
-    hairStyle: hairStyles[(seed * 5 + 1) % hairStyles.length],
-    hat,
-    glasses: seed % 3 === 1,
-    backpack: seed % 4 === 2 ? packs[seed % packs.length] : null,
-    longSleeves: !swim && seed % 3 === 2,
-    shorts: swim || seed % 4 === 1,
+    model: man ? 'man' : women[(seed >> 1) % women.length],
+    // the women share one set of animations
+    clips: man ? 'man' : 'woman',
+    colors: { Skin: skin, Shirt: shirt, Dress: shirt, Jacket: pants[(seed + 1) % pants.length], LightJacket: palette.cream, Pants: pants[(seed * 5 + 2) % pants.length], Hair: hair, HairBase: hair, Eyebrows: hair },
   };
 }
 
@@ -88,22 +87,12 @@ function Person({ route, seed }: { route: NpcRoute; seed: number }) {
   const body = useRef<RapierRigidBody>(null);
   const collider = useRef<RapierCollider>(null);
   const root = useRef<THREE.Group>(null);
-  const head = useRef<THREE.Group>(null);
-  const armL = useRef<THREE.Group>(null);
-  const armR = useRef<THREE.Group>(null);
-  const legL = useRef<THREE.Group>(null);
-  const legR = useRef<THREE.Group>(null);
-  const kneeL = useRef<THREE.Group>(null);
-  const kneeR = useRef<THREE.Group>(null);
-  const elbowL = useRef<THREE.Group>(null);
-  const elbowR = useRef<THREE.Group>(null);
-  const eyes = useRef<THREE.Mesh>(null);
   const stars = useRef<THREE.Group>(null);
   const { rapier } = useRapier();
 
   const points = useMemo(() => offsetRoute(route), [route]);
-  const parts = useMemo(() => buildPerson(lookFor(seed, !!route.hat, !!route.swim)), [seed, route.hat, route.swim]);
-  const material = peopleMaterial();
+  const look = useMemo(() => lookFor(seed, !!route.swim), [seed, route.swim]);
+  const rig = useRig(look.model, HEIGHT, look.colors, look.clips);
 
   const brain = useRef({
     state: (route.sit && points.length === 1 ? 'sit' : 'patrol') as State,
@@ -115,9 +104,7 @@ function Person({ route, seed }: { route: NpcRoute; seed: number }) {
     dir: 1,
     timer: 0,
     look: null as [number, number] | null,
-    phase: 0,
-    gait: 0,
-    wave: 0,
+    headYaw: 0,
     dizzy: 0,
     dodge: { fromX: 0, fromZ: 0, toX: 0, toZ: 0, t: 0 },
     returnTo: null as { x: number; z: number } | null,
@@ -125,7 +112,6 @@ function Person({ route, seed }: { route: NpcRoute; seed: number }) {
     solidAt: 0,
     stillFor: 0,
     getup: { from: new THREE.Quaternion(), y: 0, t: 0 },
-    blinkAt: 2 + seed * 0.7,
     splashing: false,
   });
   const actor = useRef<Actor>({ x: points[0].x, z: points[0].z, radius: ACTOR_RADIUS });
@@ -376,95 +362,36 @@ function Person({ route, seed }: { route: NpcRoute; seed: number }) {
     // ---- animation ----
     const moved = s.state === 'knocked' || s.state === 'getup' ? 0 : Math.hypot(s.x - prevX, s.z - prevZ);
     const speed = moved / Math.max(dt, 1e-3);
-    // Phase advances with distance walked, so the feet stay planted whatever the speed.
-    s.phase += (moved * Math.PI) / (run ? RUN_STRIDE : WALK_STRIDE);
-    s.gait = THREE.MathUtils.lerp(s.gait, THREE.MathUtils.clamp(speed / WALK_SPEED, 0, 1) * (run ? 1 : 0.6), 1 - Math.exp(-10 * dt));
-    s.wave = THREE.MathUtils.lerp(s.wave, waving ? 1 : 0, 1 - Math.exp(-6 * dt));
-    const swing = Math.sin(s.phase) * s.gait;
-
-    let legX = swing;
-    let armX = -swing * 0.8;
-    let legSpread = 0;
-    let armSpread = 0.08;
-    let drop = 0;
-    let bob = Math.abs(Math.sin(s.phase)) * 0.06 * s.gait;
-    // Knees flex while each foot swings through (more when running), elbows stay a little bent and pump when running.
-    let kneeLX = Math.max(0, -Math.cos(s.phase)) * s.gait * (run ? 1.5 : 0.9) + 0.05;
-    let kneeRX = Math.max(0, Math.cos(s.phase)) * s.gait * (run ? 1.5 : 0.9) + 0.05;
-    let elbowX = -(0.2 + s.gait * (run ? 1.1 : 0.35));
-    if (s.state === 'sit') {
-      // thighs angle up and forward, shins come back down to the ground
-      legX = -2.1 + Math.sin(now * 1.3 + seed) * 0.04;
-      kneeLX = kneeRX = 1.75 + Math.sin(now * 1.3 + seed) * 0.04;
-      armX = -0.35;
-      elbowX = -0.9;
-      drop = SIT_DROP;
-      bob = 0;
-    } else if (s.state === 'idle' && s.splashing) {
-      // playing in the water: knees bent, both arms sweeping forward and down to splash
-      const beat = now * 7 + seed;
-      kneeLX = kneeRX = 0.5;
-      armX = -1.0 + Math.sin(beat) * 0.7;
-      armSpread = 0.45;
-      elbowX = -0.7 + Math.sin(beat + 1.2) * 0.5;
-      drop = 0.1;
-      bob = Math.abs(Math.sin(beat * 0.5)) * 0.05;
-    } else if (s.state === 'knocked') {
-      const flying = s.stillFor === 0;
-      legX = flying ? Math.sin(now * 20) * 0.8 : 0;
-      kneeLX = flying ? 0.6 + Math.sin(now * 23) * 0.5 : 0.3;
-      kneeRX = flying ? 0.6 + Math.cos(now * 19) * 0.5 : 0.1;
-      elbowX = flying ? -0.4 + Math.sin(now * 21) * 0.6 : -0.2;
-      armX = 0;
-      legSpread = flying ? 0.3 : 0.25;
-      armSpread = flying ? 1.4 + Math.sin(now * 25) * 0.5 : 1.2;
-      bob = 0;
-    } else if (s.state === 'getup') {
-      armSpread = 0.4;
-      kneeLX = kneeRX = 0.6;
+    if (carDist < ANIMATE_WITHIN) {
+      if (s.state === 'knocked') {
+        // arms and legs flail in the air, then they lie still
+        if (s.stillFor === 0) rig.play('Run', 2.4);
+        else rig.play('Idle', 0.4);
+      } else if (s.state === 'sit') rig.play('Sitting', 1, true);
+      else if (waving || (s.state === 'idle' && s.splashing)) rig.play('Clapping', waving ? 1.1 : 1.6);
+      else if (run) rig.play('Run', RUN_SPEED / RUN_CLIP);
+      else if (speed > 0.15) rig.play('Walk', speed / WALK_CLIP);
+      else rig.play('Idle');
+      rig.update(dt);
+      // look around on top of the clip, which sets the head again every frame
+      s.headYaw = THREE.MathUtils.lerp(s.headYaw, headYaw, 1 - Math.exp(-5 * dt));
+      rig.bone('Head')?.rotateY(s.headYaw);
     }
-
-    const k = 1 - Math.exp(-18 * dt);
-    const lerpRot = (g: THREE.Group | null, x: number, z: number) => {
-      if (!g) return;
-      g.rotation.x = THREE.MathUtils.lerp(g.rotation.x, x, k);
-      g.rotation.z = THREE.MathUtils.lerp(g.rotation.z, z, k);
-    };
-    lerpRot(legL.current, legX, legSpread);
-    lerpRot(legR.current, s.state === 'sit' ? legX : -legX, -legSpread);
-    lerpRot(armR.current, -armX, -armSpread);
-    lerpRot(kneeL.current, kneeLX, 0);
-    lerpRot(kneeR.current, kneeRX, 0);
-    lerpRot(elbowR.current, elbowX, 0);
-    // a waving forearm bends up at the elbow
-    lerpRot(elbowL.current, THREE.MathUtils.lerp(elbowX, -1.3 + Math.sin(now * 10) * 0.25, s.wave), 0);
-
-    // Eyes blink every few seconds, and stay shut while knocked down or dizzy.
-    if (eyes.current) {
-      if (now > s.blinkAt + 0.13) s.blinkAt = now + 2.5 + Math.random() * 3;
-      const shut = (s.state === 'knocked' && s.stillFor > 0) || s.dizzy > 0 || s.state === 'getup';
-      const blinking = now > s.blinkAt;
-      eyes.current.scale.y = THREE.MathUtils.lerp(eyes.current.scale.y, shut || blinking ? 0.12 : 1, 1 - Math.exp(-30 * dt));
-    }
-    // left arm doubles as the waving arm
-    const waveZ = 2.6 + Math.sin(now * 10) * 0.35;
-    lerpRot(armL.current, armX * (1 - s.wave), THREE.MathUtils.lerp(armSpread, waveZ, s.wave));
-    if (head.current) head.current.rotation.y = THREE.MathUtils.lerp(head.current.rotation.y, headYaw, 1 - Math.exp(-5 * dt));
-    if (root.current) root.current.position.y = THREE.MathUtils.lerp(root.current.position.y, bob - drop, k);
 
     // Dizzy stars circle the head while lying down and right after getting up.
     const showStars = (s.state === 'knocked' && s.stillFor > 0.2) || s.state === 'getup' || s.dizzy > 0;
-    if (stars.current && head.current) {
+    if (stars.current && root.current) {
       stars.current.visible = showStars;
       if (showStars) {
-        head.current.getWorldPosition(tmp.v);
-        stars.current.position.set(tmp.v.x, tmp.v.y + 0.35, tmp.v.z);
+        root.current.localToWorld(tmp.v.set(0, HEIGHT, 0));
+        stars.current.position.set(tmp.v.x, tmp.v.y + 0.2, tmp.v.z);
         stars.current.rotation.y = now * 4;
       }
     }
   });
 
   const start = points[0];
+  const startYaw = start.look ? Math.atan2(start.look[0] - start.x, start.look[1] - start.z) : 0;
   return (
     <>
       <RigidBody
@@ -479,37 +406,22 @@ function Person({ route, seed }: { route: NpcRoute; seed: number }) {
       >
         <CapsuleCollider ref={collider} args={[0.3, 0.25]} position={[0, 0.6, 0]} sensor density={1} friction={0.8} restitution={0.3} />
         <group ref={root}>
-          {/* legs pivot at the hip, shins at the knee */}
-          {[
-            [legL, kneeL, JOINTS.hipX],
-            [legR, kneeR, -JOINTS.hipX],
-          ].map(([leg, knee, x], i) => (
-            <group key={i} ref={leg as RefObject<THREE.Group>} position={[x as number, JOINTS.hip, 0]}>
-              <mesh geometry={parts.thigh} material={material} castShadow />
-              <group ref={knee as RefObject<THREE.Group>} position={[0, JOINTS.knee, 0]}>
-                <mesh geometry={parts.shin} material={material} castShadow />
-              </group>
-            </group>
-          ))}
-          <mesh geometry={parts.torso} material={material} castShadow />
-          {/* arms pivot at the shoulder, forearms at the elbow */}
-          {[
-            [armL, elbowL, JOINTS.shoulderX],
-            [armR, elbowR, -JOINTS.shoulderX],
-          ].map(([arm, elbow, x], i) => (
-            <group key={i} ref={arm as RefObject<THREE.Group>} position={[x as number, JOINTS.shoulder, 0]}>
-              <mesh geometry={parts.upperArm} material={material} castShadow />
-              <group ref={elbow as RefObject<THREE.Group>} position={[0, JOINTS.elbow, 0]}>
-                <mesh geometry={parts.forearm} material={material} castShadow />
-              </group>
-            </group>
-          ))}
-          <group ref={head} position={[0, JOINTS.neck, 0]}>
-            <mesh geometry={parts.head} material={material} castShadow />
-            <mesh ref={eyes} geometry={parts.eyes} material={material} position={[0, 0.14, 0.113]} />
-          </group>
+          <primitive object={rig.object} />
+          {route.hat && (
+            <mesh position={[0, HEIGHT * 0.97, 0.01]} castShadow>
+              <sphereGeometry args={[0.135, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2]} />
+              <meshStandardMaterial color={palette.yellow} roughness={0.6} />
+            </mesh>
+          )}
         </group>
       </RigidBody>
+      {/* the sitting pose needs a seat; where the route has none of its own, a flat stone */}
+      {route.sit && !route.seatY && (
+        <mesh position={[start.x - Math.sin(startYaw) * 0.17, 0.13, start.z - Math.cos(startYaw) * 0.17]} rotation-y={0.4} scale={[1.25, 0.95, 1]} castShadow receiveShadow>
+          <dodecahedronGeometry args={[0.2, 0]} />
+          <meshStandardMaterial color="#A8957C" roughness={0.95} flatShading />
+        </mesh>
+      )}
       <group ref={stars} visible={false}>
         {[0, 1, 2].map((i) => (
           <mesh key={i} position={[Math.cos((i * Math.PI * 2) / 3) * 0.22, 0, Math.sin((i * Math.PI * 2) / 3) * 0.22]}>

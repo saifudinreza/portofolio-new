@@ -139,6 +139,41 @@ function scatter(target: number) {
   return { blades: blades.subarray(0, n * 4), tints: tints.subarray(0, n), count: n };
 }
 
+/** Side of a grass patch in metres. */
+const PATCH = 18;
+
+/**
+ * Split the meadow into square patches, each its own draw call with its own bounds, so the ones outside the view are
+ * skipped. As one mesh, the whole island's grass went through the vertex shader every frame, mostly off screen.
+ */
+function patchwork({ blades, tints, count }: { blades: Float32Array; tints: Float32Array; count: number }) {
+  const cells = new Map<string, number[]>();
+  for (let i = 0; i < count; i++) {
+    const key = `${Math.floor(blades[i * 4] / PATCH)},${Math.floor(blades[i * 4 + 1] / PATCH)}`;
+    const list = cells.get(key);
+    if (list) list.push(i);
+    else cells.set(key, [i]);
+  }
+  const tuft = tuftGeometry();
+  return [...cells].map(([key, list]) => {
+    const b = new Float32Array(list.length * 4);
+    const t = new Float32Array(list.length);
+    list.forEach((from, to) => {
+      b.set(blades.subarray(from * 4, from * 4 + 4), to * 4);
+      t[to] = tints[from];
+    });
+    const geometry = new THREE.InstancedBufferGeometry();
+    geometry.setIndex(tuft.index);
+    for (const [name, attribute] of Object.entries(tuft.attributes)) geometry.setAttribute(name, attribute);
+    geometry.setAttribute('aBlade', new THREE.InstancedBufferAttribute(b, 4));
+    geometry.setAttribute('aTint', new THREE.InstancedBufferAttribute(t, 1));
+    const [cx, cz] = key.split(',').map((v) => (Number(v) + 0.5) * PATCH);
+    // a tuft leans and fans out up to about a metre past its root
+    geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, 0.5, cz), PATCH * Math.SQRT1_2 + 1.5);
+    return { geometry, count: list.length };
+  });
+}
+
 const vertexHead = /* glsl */ `
 uniform float uTime;
 uniform float uHeight;
@@ -211,12 +246,8 @@ export function Grass() {
 
   const tier = useStore((st) => st.tier);
 
-  const { geometry, material, uniforms, count } = useMemo(() => {
-    const { blades, tints, count } = scatter(coarse ? TUFTS_COARSE : TUFTS_FULL);
-    const geometry = tuftGeometry();
-    geometry.setAttribute('aBlade', new THREE.InstancedBufferAttribute(blades, 4));
-    geometry.setAttribute('aTint', new THREE.InstancedBufferAttribute(tints, 1));
-    geometry.instanceCount = count;
+  const { patches, material, uniforms } = useMemo(() => {
+    const patches = patchwork(scatter(coarse ? TUFTS_COARSE : TUFTS_FULL));
 
     const uniforms = {
       uTime: { value: 0 },
@@ -234,15 +265,15 @@ export function Grass() {
         // blades are lit like the ground on both faces, so ignore the back-face normal flip
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );\nnonPerturbedNormal = normal;');
     };
-    return { geometry, material, uniforms, count };
+    return { patches, material, uniforms };
   }, [coarse]);
 
-  // Blades were scattered one random tuft at a time, so drawing only the first N thins the meadow evenly.
+  // Blades were scattered one random tuft at a time, so drawing only the first N of a patch thins it evenly.
   useEffect(() => {
-    geometry.instanceCount = Math.round(count * GRASS_DENSITY[tier]);
+    for (const p of patches) p.geometry.instanceCount = Math.round(p.count * GRASS_DENSITY[tier]);
     uniforms.uHeight.value = GRASS_HEIGHT[tier];
     uniforms.uSpread.value = GRASS_SPREAD[tier];
-  }, [geometry, count, tier, uniforms]);
+  }, [patches, tier, uniforms]);
 
   useFrame(({ clock }) => {
     const now = clock.elapsedTime;
@@ -270,5 +301,11 @@ export function Grass() {
     while (i < MAX_STAMPS) stamps[i++].set(0, 0, 0, 0);
   });
 
-  return <mesh geometry={geometry} material={material} frustumCulled={false} receiveShadow />;
+  return (
+    <>
+      {patches.map((p, i) => (
+        <mesh key={i} geometry={p.geometry} material={material} receiveShadow />
+      ))}
+    </>
+  );
 }

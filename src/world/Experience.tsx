@@ -9,6 +9,8 @@ import { Lights } from './Environment';
 import { Clouds, EnvLighting, Sea, Sky } from './Atmosphere';
 import { palette } from './layout';
 import { StagedWorld } from './StagedWorld';
+import { BlobShadows } from './BlobShadows';
+import { treeShade } from './Trees';
 import { P } from './StatsPart';
 
 // Post-processing only runs on high quality, so its library loads in its own chunk and only when needed.
@@ -62,6 +64,7 @@ export function Experience({ debug = false }: { debug?: boolean }) {
         </P>
       )}
       <Lights />
+      {tier === 'low' && <BlobShadows still={treeShade()} />}
       <Suspense fallback={null}>
         <Physics gravity={[0, -25, 0]} debug={debug} timeStep={1 / 60}>
           <StagedWorld />

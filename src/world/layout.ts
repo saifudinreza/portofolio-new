@@ -51,7 +51,7 @@ export const projectPadPositions: [number, number][] = [
 export const projectMonuments = projectPadPositions.map(([x, z]) => ({ x: x + 5, z, yaw: 0.35 }));
 export const grandStatue = { x: 21, z: -36, yaw: 0.55 };
 /** Lantern posts between the two rows of monuments and by the grand statue; banner poles along the entrance to the field. */
-export const monumentLanterns: [number, number][] = [[16, -22], [21, -22], [31, -22], [36, -22], [41, -22], [16.5, -32], [25.5, -40]];
+export const monumentLanterns: [number, number][] = [[16, -22], [21, -22], [31, -22], [36, -22], [41, -22], [19, -32], [25.5, -40]];
 export const bannerPoles: [number, number][] = [[16, -10.5], [21, -10.5], [31, -10.5], [36, -10.5]];
 
 export const warehouse = { x: -24, z: -20 };
@@ -399,7 +399,7 @@ export const npcRoutes: NpcRoute[] = [
   { side: 0, swim: true, points: [{ x: 56.5, z: -10.2, idle: 4, splash: true, look: [waterfall.x + 3, waterfall.z] }, { x: 59.5, z: -13, idle: 5, splash: true, look: [waterfall.cliffX, waterfall.z] }, { x: 62.2, z: -10.5, idle: 3, splash: true }] },
   { side: 0, swim: true, points: [{ x: 62.5, z: -14, idle: 5, splash: true, look: [waterfall.cliffX, waterfall.z] }, { x: 58, z: -12.2, idle: 4, splash: true }, { x: 60, z: -9.3, idle: 3, splash: true }] },
   // someone sitting on a flat rock at the pool's edge with their feet in the water
-  { side: 0, sit: true, swim: true, seatY: 0.49, points: [{ x: 57.3, z: -7.7, look: [waterfall.x, waterfall.z - 2] }] },
+  { side: 0, sit: true, swim: true, seatY: 0.4, points: [{ x: 57.72, z: -8.42, look: [waterfall.x, waterfall.z - 2] }] },
 ];
 
 // ---------- collectible gems ----------

@@ -1,0 +1,4 @@
+People (man, woman, womancasual, womantank, womandress), fox and deer: Quaternius (https://quaternius.com),
+downloaded from https://poly.pizza, licence CC0 1.0 (public domain).
+Changes: merged into one mesh each, colours baked into the vertices, unused animations removed, meshopt compression.
+The "woman*" models share the animations stored in woman.glb.

@@ -34,7 +34,7 @@
 | 2 — Visual overhaul | ISSUE-001 to 003 (2a-2d) | MERGED (2a-2d) | #33 (2a), #34 (2b), #35 (2c), #36 (2d) |
 | 3 — Performance | ISSUE-017, 018, 016 | IN PROGRESS: leak audit done, FPS pengukuran menunggu pemilik | #37 |
 | 4 — Driving | ISSUE-004 to 007 | DONE kecuali playtest manusia | #38 |
-| 5 — Portfolio | ISSUE-008 to 009 | DONE kecuali thumbnail proyek | #39 |
+| 5 — Portfolio | ISSUE-008 to 009 | DONE | #39 |
 | 6 — Exploration | ISSUE-010 to 013 | DONE kecuali musik berlisensi dan playtest | #40 |
 | 7 — Device testing | ISSUE-019, 020 | IN PROGRESS: uji otomatis selesai; menunggu HP asli dan Firefox/Chrome | #41 |
 
@@ -147,6 +147,14 @@ _Add reproducible bugs, blockers, and relevant browser/device details here._
 ---
 
 ## Development Log
+
+### 2026-12-27 (model 3D beranimasi, cahaya, perangkat ringan)
+
+- Orang diganti model GLB beranimasi (Quaternius, CC0): 1 mesh per orang, dulu sekitar 10. Baru: rusa dan rubah yang merumput, berjalan, dan lari dari mobil.
+- Gambar halaman depan keenam proyek di kartu, Classic view, dan papan layar di belakang tiap pad.
+- Air memantulkan langit saat itu dan berkilau kena matahari; animasi air sungai dan air terjun yang selama ini diam sekarang jalan. Peta pantulan dibuat dari langit sebenarnya. Tepi bayangan tidak lagi bergetar saat menyetir; Low mendapat bayangan lembut.
+- Ringan: rumput dibagi 76 petak supaya yang di luar layar dilewati; anti-alias kanvas dimatikan di Low dan High (di Low sekitar 7 dari 23 ms per frame); Auto mengenali perangkat lemah, punya langkah resolusi 0,75, dan mengingat tier terakhir.
+- Diukur di Home, sebelum lalu sesudah: Low 187/847k jadi 215/662k draw call/segitiga, Medium 363/1537k jadi 328/1135k, High 393/1748k jadi 396/1257k. FPS di mesin uji terlalu berayun untuk dibandingkan; HP asli belum diuji.
 
 ### 2026-12-27 (proyek dan dokumen, #77)
 - RentWheels diganti Z-bot, lengkap dengan prop dan monumennya; AgentMon menjadi Beta dengan link repo publik; ringkasan profil, skill, dan pendidikan diperbarui. Typecheck dan lint lolos; tampilan Z-bot belum dilihat di browser.

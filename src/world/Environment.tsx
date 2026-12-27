@@ -9,14 +9,20 @@ import { Text } from '@react-three/drei';
 import { BODY_FONT, DISPLAY_FONT, GroundText, Signboard } from './common';
 import { useStore } from '../store';
 import { TERRAIN_N, terrainGeometry, terrainHeights } from './terrain';
-import { groundColorMap, groundNormalMap, meadowMask, roadMap } from './textures';
+import { groundColorMap, groundNormalMap, groundOcclusionRoughnessMap, meadowMask, roadMap } from './textures';
+import { shadingDefines } from './shading';
 
 const HALF = WORLD_SIZE / 2;
 /** The sand texture tiles every 4 m, as it did on the 96 m island (24 tiles). */
 const GROUND_REPEAT = Math.round((24 * WORLD_SIZE) / OLD_WORLD_SIZE);
 
+/** Sand and dirt: fine grain, and uneven enough for a low sun to pick out. */
+const GRAIN = { STANDARD: '', ...shadingDefines({ detail: [5, 0.03] }) };
+
 /** Metres of ground the sun's shadow map covers, centred on the car. */
 const SHADOW_SPAN = 52;
+/** How far away the sun stands: enough for a low sun to have the whole span in front of it. */
+const SUN_DISTANCE = 50;
 
 /** Soft sun that follows the car so shadows stay crisp without a huge shadow map. */
 export function Lights() {
@@ -36,7 +42,7 @@ export function Lights() {
     // Move the light in whole shadow-map texels as seen from the sun. Sliding it smoothly with the car made every
     // shadow edge crawl and shimmer while driving.
     const texel = SHADOW_SPAN / mapSize;
-    snap.view.lookAt(snap.sun.set(12, d.sunHeight, 8), snap.origin, THREE.Object3D.DEFAULT_UP);
+    snap.view.lookAt(snap.sun.set(12, d.sunHeight, 8).setLength(SUN_DISTANCE), snap.origin, THREE.Object3D.DEFAULT_UP);
     snap.p.set(carState.x, 0, carState.z).applyMatrix4(snap.inverse.copy(snap.view).invert());
     snap.p.x = Math.round(snap.p.x / texel) * texel;
     snap.p.y = Math.round(snap.p.y / texel) * texel;
@@ -72,8 +78,8 @@ export function Lights() {
         shadow-camera-top={SHADOW_SPAN / 2}
         shadow-camera-bottom={-SHADOW_SPAN / 2}
         shadow-camera-near={1}
-        shadow-camera-far={60}
-        shadow-bias={-0.0005}
+        shadow-camera-far={100}
+        shadow-bias={-0.0003}
         shadow-normalBias={0.03}
       />
       <primitive object={target} />
@@ -126,7 +132,10 @@ export function Ground() {
           roughness={1}
           map={groundColorMap(GROUND_REPEAT)}
           normalMap={groundNormalMap(GROUND_REPEAT)}
-          normalScale={new THREE.Vector2(0.35, 0.35)}
+          normalScale={new THREE.Vector2(0.45, 0.45)}
+          aoMap={groundOcclusionRoughnessMap(GROUND_REPEAT)}
+          roughnessMap={groundOcclusionRoughnessMap(GROUND_REPEAT)}
+          defines={GRAIN}
           onBeforeCompile={meadowShader}
         />
       </mesh>
@@ -186,7 +195,7 @@ export function Paths() {
           <mesh key={i} position={[(x1 + x2) / 2, 0.006, (z1 + z2) / 2]} rotation={[-Math.PI / 2, 0, Math.atan2(dx, dz)]} receiveShadow>
             {/* a little wider than the drivable 3 m so the ragged edges fade into the sand */}
             <planeGeometry args={[3.8, len + 1.5]} />
-            <meshStandardMaterial color={palette.path} roughness={1} map={roadTexture(len + 1.5)} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
+            <meshStandardMaterial defines={GRAIN} color={palette.path} roughness={1} map={roadTexture(len + 1.5)} transparent depthWrite={false} polygonOffset polygonOffsetFactor={-1} />
           </mesh>
         );
       })}

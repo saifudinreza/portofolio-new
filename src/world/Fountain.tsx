@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { shade } from './shading';
 import { pond } from './layout';
 import { mossyStoneMaterial } from './stone';
 import { mergeParts } from './geo';
@@ -91,7 +92,7 @@ export function Fountain({ onRipple }: { onRipple: (x: number, z: number, streng
     const stone = mossyStoneMaterial(0.35);
     stone.color = new THREE.Color('#D8CFBC');
     stone.side = THREE.DoubleSide;
-    const bronze = new THREE.MeshStandardMaterial({ color: '#C98F4A', roughness: 0.5, metalness: 0.35 });
+    const bronze = shade(new THREE.MeshStandardMaterial({ color: '#C98F4A', roughness: 0.5, metalness: 0.35 }), { rim: 0.6 });
 
     // stone: outer ring wall, central column, lower and upper basins
     const ring = turned([[1.08, 0], [1.3, 0], [1.3, 0.64], [1.22, 0.72], [1.1, 0.64], [1.08, 0.5]]);

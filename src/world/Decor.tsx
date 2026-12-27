@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { BallCollider, CuboidCollider, CylinderCollider, RigidBody, type RapierRigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { shade } from './shading';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RIVER_BANK, RIVER_HALF_WIDTH, WORLD_SIZE, aboutArea, contactPads, experienceArea, distanceToSegment, isClear, palette, pondDistance, projectPadPositions, riverDistance, rng, roadSegments, scaled, trails, warehouse, zones } from './layout';
@@ -86,7 +87,10 @@ function pavingGeometry(a: Area) {
 
 function Paving() {
   const meshes = useMemo(() => {
-    const material = new THREE.MeshStandardMaterial({ color: '#EADFCB', map: pavingMap(), vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 });
+    const material = shade(
+      new THREE.MeshStandardMaterial({ color: '#EADFCB', map: pavingMap(), bumpMap: pavingMap(), bumpScale: 2, vertexColors: true, transparent: true, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2 }),
+      { detail: [7, 0.02] },
+    );
     return pavedAreas.map((a) => {
       const m = new THREE.Mesh(pavingGeometry(a), material);
       m.position.y = 0.008;
@@ -174,7 +178,7 @@ function useGroundDetail() {
       }
     }
     const stemMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.025, 0.035, 0.14, 8).translate(0, 0.07, 0), new THREE.MeshStandardMaterial({ color: '#F4ECDD', roughness: 0.8 }), shrooms.length);
-    const capMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.08, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1).translate(0, 0.13, 0), new THREE.MeshStandardMaterial({ roughness: 0.55 }), shrooms.length);
+    const capMesh = new THREE.InstancedMesh(new THREE.SphereGeometry(0.08, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.7, 1).translate(0, 0.13, 0), shade(new THREE.MeshStandardMaterial({ roughness: 0.55 }), { rim: 0.4, scatter: 0.8 }), shrooms.length);
     shrooms.forEach((k, i) => {
       m.compose(v.set(k.x, 0, k.z), q.setFromEuler(e.set((r() - 0.5) * 0.25, 0, (r() - 0.5) * 0.25)), s.setScalar(k.s));
       stemMesh.setMatrixAt(i, m);

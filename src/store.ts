@@ -66,7 +66,7 @@ function saveAudioPrefs(prefs: AudioPrefs) {
  * tier starts from a device guess and a performance monitor moves it up or down.
  *   low:    DPR ≤ 1, no shadows, no reflections or post-processing, thinner grass
  *   medium: DPR ≤ 1.25, shadows, reflections, no post-processing, slightly thinner grass
- *   high:   DPR ≤ 1.75, shadows, reflections, post-processing (bloom, grade, SMAA, adaptive AO), full grass
+ *   high:   DPR ≤ 1.75, shadows, reflections, post-processing (bloom, grade, SMAA, AO), reflections of the world in the water, full grass
  */
 export type Tier = 'low' | 'medium' | 'high';
 export type Quality = 'auto' | Tier;

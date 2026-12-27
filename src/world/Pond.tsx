@@ -2,6 +2,8 @@ import { useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { mirrorGlsl, mirrorOnto, mirrorUniforms, notMirrored } from './Mirror';
+import { shade } from './shading';
 import { shareUniforms, waterLight, waterLightGlsl } from './waterLight';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { palette, pond, pondDistance, rng } from './layout';
@@ -55,6 +57,7 @@ uniform vec4 uRipples[${MAX_RIPPLES}]; // x, z, start time, strength
 uniform vec3 uShallow;
 uniform vec3 uDeep;
 ${waterLightGlsl}
+${mirrorGlsl}
 ${waterSurfaceGlsl}
 varying vec3 vWorld;
 varying vec2 vLocal;
@@ -96,11 +99,11 @@ void main() {
   vec3 glint = waterGlint(normalize(n + vec3(fine.x, 0.0, fine.y) * 0.3), v, dist);
 
   float depth = 1.0 - smoothstep(0.5, 1.04, r);
-  float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
+  float fresnel = waterFresnel(n, v);
   // clear water: the bed carries most of the colour, so the koi stay bright
   float body = mix(0.06, 0.42, depth);
   float alpha = 1.0 - (1.0 - body) * (1.0 - fresnel);
-  vec3 color = (mix(uShallow, uDeep, depth) * uAmbient * (1.0 + (slope.x + slope.y) * 1.2) * body * (1.0 - fresnel) + waterReflection(n, v) * fresnel) / alpha;
+  vec3 color = (mix(uShallow, uDeep, depth) * uAmbient * (1.0 + (slope.x + slope.y) * 1.2) * body * (1.0 - fresnel) + waterReflection(vWorld, n, v) * fresnel) / alpha;
 
   float crest = clamp(ripples(p) * 40.0, 0.0, 1.0);
   color += crest * 0.12 * uAmbient;
@@ -347,7 +350,7 @@ vec4 diffuseColor = vec4(koi, opacity);
 `;
 
 function koiMaterial() {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.28, side: THREE.DoubleSide });
+  const material = shade(new THREE.MeshStandardMaterial({ roughness: 0.28, side: THREE.DoubleSide }), { rim: 0.4, scatter: 0.6 });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = koiVertexHead + shader.vertexShader.replace('#include <begin_vertex>', koiVertexBody);
     shader.fragmentShader = (koiFragmentHead + shader.fragmentShader).replace('vec4 diffuseColor = vec4( diffuse, opacity );', koiFragmentColor);
@@ -365,7 +368,7 @@ export function Pond() {
 
   const scene = useMemo(() => {
     const r = rng(23);
-    const water = shareUniforms(waterMaterial(), { ...waterLight, ...waterMaps() });
+    const water = shareUniforms(waterMaterial(), { ...waterLight, ...waterMaps(), ...mirrorUniforms('pond') });
     const time = water.uniforms.uTime;
 
     // Rocky rim with a sandy beach gap.
@@ -398,13 +401,13 @@ export function Pond() {
     }
     const padMesh = new THREE.InstancedMesh(
       lilyPadGeometry(),
-      new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, vertexColors: true }),
+      shade(new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, vertexColors: true }), { scatter: 0.6 }),
       pads.length,
     );
     pads.forEach((_, i) => padMesh.setColorAt(i, color.set('#5B9440').offsetHSL((r() - 0.5) * 0.06, 0, (r() - 0.5) * 0.1)));
     padMesh.receiveShadow = true;
     const flowerPads = pads.slice(0, 3);
-    const flowerMesh = new THREE.InstancedMesh(lotusGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), flowerPads.length);
+    const flowerMesh = new THREE.InstancedMesh(lotusGeometry(), shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), { scatter: 1 }), flowerPads.length);
     flowerMesh.castShadow = true;
 
     // Reeds with cattail heads, kept to the far (north) side so they frame the pond without hiding it.
@@ -678,22 +681,22 @@ export function Pond() {
         ))}
       </RigidBody>
       {/* sandy shore, then the pond bed with caustics */}
-      <mesh position={[pond.x, 0.008, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx * 1.25, pond.rz * 1.25, 1]} receiveShadow>
+      <mesh position={[pond.x, 0.008, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx * 1.25, pond.rz * 1.25, 1]} receiveShadow ref={notMirrored}>
         <circleGeometry args={[1, 48]} />
         <meshStandardMaterial color="#E9D5A6" roughness={1} />
       </mesh>
-      <mesh position={[pond.x, 0.012, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx * 1.1, pond.rz * 1.1, 1]} material={scene.sand} receiveShadow>
+      <mesh position={[pond.x, 0.012, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx * 1.1, pond.rz * 1.1, 1]} material={scene.sand} receiveShadow ref={notMirrored}>
         <circleGeometry args={[1, 48]} />
       </mesh>
-      <mesh position={[pond.x, pond.water, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx, pond.rz, 1]} material={scene.water}>
+      <mesh position={[pond.x, pond.water, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx, pond.rz, 1]} material={scene.water} ref={notMirrored} onBeforeRender={mirrorOnto('pond')}>
         <primitive object={scene.surface} attach="geometry" />
       </mesh>
       <primitive object={scene.rockMesh} />
-      <primitive object={scene.padMesh} />
+      <primitive object={scene.padMesh} ref={notMirrored} />
       <primitive object={scene.flowerMesh} />
       <primitive object={scene.reedMesh} />
       <primitive object={scene.headMesh} />
-      <primitive object={scene.fishMesh} />
+      <primitive object={scene.fishMesh} ref={notMirrored} />
       <primitive object={scene.dropMesh} />
       <Fountain onRipple={addRipple} />
     </group>

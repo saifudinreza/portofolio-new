@@ -1,13 +1,14 @@
 // Surfaces for buildings and monuments, drawn in code: cut stone, plaster, roof tiles, boards, sheet metal, old bronze
 // and thatch. Every map covers TILE x TILE metres, and each one has a matching normal map made from its height field.
 import { rng } from './layout';
-import { draw, noiseField, normalCanvas, texture } from './textures';
+import { draw, noiseField, normalCanvas, occlusionRoughnessCanvas, texture } from './textures';
 
 /** Metres covered by one repeat of every map here (geometry uvs are in metres, see `metreUv`). */
 export const TILE = 2;
 
 type RGB = [number, number, number];
-type Texel = { color: RGB; height: number };
+/** `rough` (0..1, scales the material's roughness) follows the height when left out. */
+type Texel = { color: RGB; height: number; rough?: number };
 export type SurfaceKind = 'masonry' | 'plaster' | 'tiles' | 'boards' | 'corrugated' | 'bronze' | 'thatch';
 
 const SIZE: Record<SurfaceKind, number> = { masonry: 512, plaster: 128, tiles: 512, boards: 256, corrugated: 256, bronze: 256, thatch: 256 };
@@ -91,13 +92,13 @@ const painters: Record<SurfaceKind, () => (u: number, v: number, n: number, fine
     const streak = smooth(0.55, 1, 0.5 + 0.5 * Math.sin(u * 6 * Math.PI) * Math.sin(u * 14 * Math.PI + 1)) * smooth(0.12, 0.5, v % 0.5);
     const rust = clamp(streak * (0.35 + fine * 0.5) + lap * n * 0.4);
     const t = 0.82 + rib * 0.12 + n * 0.08 - lap * 0.18;
-    return { color: mix(grey(t, 0.005), [0.74, 0.56, 0.43], rust * 0.7), height: rib + (1 - lap) * 0.2 };
+    return { color: mix(grey(t, 0.005), [0.74, 0.56, 0.43], rust * 0.7), height: rib + (1 - lap) * 0.2, rough: 0.62 + rust * 0.38 };
   },
   // cast bronze gone green where the rain sits
   bronze: () => (_u, _v, n, fine) => {
     const green = smooth(0.4, 0.9, n * 0.7 + fine * 0.3);
     const t = 0.82 + fine * 0.3;
-    return { color: mix([0.66 * t, 0.47 * t, 0.29 * t], [0.42 * t, 0.62 * t, 0.52 * t], green * 0.5), height: n * 0.5 + fine * 0.5 };
+    return { color: mix([0.66 * t, 0.47 * t, 0.29 * t], [0.42 * t, 0.62 * t, 0.52 * t], green * 0.5), height: n * 0.5 + fine * 0.5, rough: 0.55 + green * 0.45 };
   },
   // bundles of straw hanging down the slope (v)
   thatch: () => (u, v, n, fine) => {
@@ -114,6 +115,7 @@ function paint(kind: SurfaceKind) {
   const n = noiseField(size, 853, 4);
   const fine = noiseField(size, 857, 6);
   const height = new Float32Array(size * size);
+  let rough: Float32Array | undefined;
   const canvas = draw([size, size], (g) => {
     const img = g.createImageData(size, size);
     for (let y = 0; y < size; y++) {
@@ -122,21 +124,25 @@ function paint(kind: SurfaceKind) {
         // canvas rows run down, v runs up
         const p = at((x + 0.5) / size, 1 - (y + 0.5) / size, clamp((n[i] - 0.5) * 1.7 + 0.5), clamp((fine[i] - 0.5) * 2 + 0.5));
         height[i] = p.height;
+        if (p.rough !== undefined) (rough ??= new Float32Array(size * size))[i] = p.rough;
         for (let c = 0; c < 3; c++) img.data[i * 4 + c] = clamp(p.color[c]) * 255;
         img.data[i * 4 + 3] = 255;
       }
     }
     g.putImageData(img, 0, 0);
   });
-  return { canvas, height, size };
+  return { canvas, height, rough };
 }
 
-/** Colour and normal map of one kind of surface, painted on first use. */
+/** Colour, normal and occlusion + roughness map of one kind of surface, painted on first use. */
 export function surfaceMaps(kind: SurfaceKind) {
   let made: ReturnType<typeof paint> | undefined;
   const once = () => (made ??= paint(kind));
   const repeat: [number, number] = [1 / TILE, 1 / TILE];
+  const orm = texture(`surface-${kind}-orm`, () => occlusionRoughnessCanvas(once().height, SIZE[kind], 2, once().rough), { srgb: false, repeat });
   return {
+    aoMap: orm,
+    roughnessMap: orm,
     map: texture(`surface-${kind}`, () => once().canvas, { repeat }),
     normalMap: texture(`surface-${kind}-normal`, () => normalCanvas(once().height, SIZE[kind], RELIEF[kind]), { srgb: false, repeat }),
   };

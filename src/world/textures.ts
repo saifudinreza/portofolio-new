@@ -76,6 +76,36 @@ export function normalCanvas(height: Float32Array, size: number, strength: numbe
   });
 }
 
+/**
+ * Occlusion (red) and roughness (green) in one picture, for `aoMap` and `roughnessMap`: whatever lies lower than its
+ * surroundings gets less skylight and, being dirty and unpolished, shines less. `rough` overrides the latter.
+ */
+export function occlusionRoughnessCanvas(height: Float32Array, size: number, depth: number, rough?: Float32Array) {
+  const r = Math.max(2, Math.round(size / 48));
+  const wrap = (v: number) => (v + size) % size;
+  // the surroundings: a box blur, one axis at a time
+  const blur = (from: Float32Array, step: (i: number, k: number) => number) => {
+    const out = new Float32Array(from.length);
+    for (let i = 0; i < from.length; i++) {
+      for (let k = -r; k <= r; k++) out[i] += from[step(i, k)];
+      out[i] /= r * 2 + 1;
+    }
+    return out;
+  };
+  const rows = blur(height, (i, k) => i - (i % size) + wrap((i % size) + k));
+  const around = blur(rows, (i, k) => wrap(Math.floor(i / size) + k) * size + (i % size));
+  return draw([size, size], (g) => {
+    const img = g.createImageData(size, size);
+    for (let i = 0; i < height.length; i++) {
+      const sunk = Math.min(1, Math.max(0, (around[i] - height[i]) * depth));
+      img.data[i * 4] = 255 * (1 - 0.75 * sunk);
+      img.data[i * 4 + 1] = 255 * (rough ? rough[i] : Math.min(1, 0.7 + 0.3 * (1 - height[i]) + 0.3 * sunk));
+      img.data[i * 4 + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+  });
+}
+
 const GROUND = 256;
 let groundHeight: Float32Array | null = null;
 const groundField = () => (groundHeight ??= noiseField(GROUND, 91, 5));
@@ -106,6 +136,10 @@ export function groundColorMap(repeat: number) {
 
 export function groundNormalMap(repeat: number) {
   return texture(`ground-normal-${repeat}`, () => normalCanvas(groundField(), GROUND, 18), { srgb: false, repeat: [repeat, repeat] });
+}
+
+export function groundOcclusionRoughnessMap(repeat: number) {
+  return texture(`ground-orm-${repeat}`, () => occlusionRoughnessCanvas(groundField(), GROUND, 4), { srgb: false, repeat: [repeat, repeat] });
 }
 
 /**

@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { BrightnessContrast, Bloom, EffectComposer, HueSaturation, N8AO, SMAA, TiltShift2, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { BlendFunction, Effect, ShaderPass, ToneMappingMode } from 'postprocessing';
 import * as THREE from 'three';
+import { useStore } from '../store';
 
 /**
  * Split-tone grade: shadows lean teal like the sea, highlights lean warm like the sand, midtones barely move.
@@ -71,8 +72,17 @@ function createPixelGuard() {
   );
 }
 
-// Ambient occlusion is by far the most expensive pass (about half the frame on an integrated GPU), so it
-// starts on and switches itself off for good if the first few seconds average under this frame rate.
+/**
+ * N8AO notices transparent materials by itself and then draws all of them a second time, only to keep the occlusion
+ * off them. With this much glass, water and foliage that cost more than the occlusion itself.
+ */
+const skipTransparency = (pass: object | null) => {
+  if (pass) Object.assign(pass, { autoDetectTransparency: false });
+};
+
+// Ambient occlusion is one of the heavier passes on an integrated GPU, so when Auto picked High it is on trial:
+// it switches itself off for good if the first few seconds average under this frame rate. Whoever chose High by hand
+// asked for the full picture and keeps it.
 const AO_MIN_FPS = 50;
 const AO_TRIAL_SECONDS = 3;
 
@@ -90,7 +100,7 @@ export function PostFx() {
 
   useFrame((_, dt) => {
     const t = trial.current;
-    if (t.done) return;
+    if (t.done || useStore.getState().quality !== 'auto') return;
     // skip the first half second: shader compilation makes the opening frames slow on every machine
     t.time += dt;
     if (t.time < 0.5) return;
@@ -103,7 +113,7 @@ export function PostFx() {
 
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
-      {ao ? <N8AO halfRes quality="performance" aoRadius={1.6} distanceFalloff={0.6} intensity={2.2} color="#3A2A1C" /> : <></>}
+      {ao ? <N8AO ref={skipTransparency} halfRes quality="performance" aoRadius={1.6} distanceFalloff={0.6} intensity={2.2} color="#3A2A1C" /> : <></>}
       <primitive object={pixelGuard} />
       <Bloom mipmapBlur luminanceThreshold={1.0} luminanceSmoothing={0.25} intensity={0.72} />
       {/* a light tilt-shift: the band around the car stays sharp, the top and bottom of the view soften like a

@@ -2,6 +2,7 @@ import { useEffect, useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { shade } from './shading';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { OLD_WORLD_SIZE, WORLD_SIZE, scaled, distanceToSegment, isClear, palette, pond, pondDistance, rng, roadSegments, trails } from './layout';
@@ -137,7 +138,7 @@ function useVegetation() {
       bushes: instanced(shrub.cards, shrub.cardMaterial, bushes, false),
       bushCores: instanced(shrub.core, shrub.coreMaterial, bushes),
       stems: instanced(new THREE.CylinderGeometry(0.008, 0.01, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#5E8F46' }), stems, false),
-      heads: instanced(flowerGeometry(), new THREE.MeshStandardMaterial({ roughness: 0.6, vertexColors: true, side: THREE.DoubleSide }), heads, false),
+      heads: instanced(flowerGeometry(), shade(new THREE.MeshStandardMaterial({ roughness: 0.6, vertexColors: true, side: THREE.DoubleSide }), { scatter: 0.9 }), heads, false),
     };
   }, []);
 }
@@ -284,7 +285,7 @@ function useCritters() {
     const colors = [palette.coral, palette.yellow, palette.teal, palette.cream];
     const butterflies = Array.from({ length: 12 }, (_, i) => {
       const group = new THREE.Group();
-      const material = new THREE.MeshStandardMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide, roughness: 0.6 });
+      const material = shade(new THREE.MeshStandardMaterial({ color: colors[i % colors.length], side: THREE.DoubleSide, roughness: 0.6 }), { scatter: 0.9 });
       const left = new THREE.Mesh(wingGeo, material);
       const right = new THREE.Mesh(wingGeo, material);
       right.scale.x = -1;

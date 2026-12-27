@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
+import { notMirrored } from './Mirror';
 import { WORLD_SIZE, scaled, distanceToSegment, isClear, meadowField, rng, roadSegments } from './layout';
 import { actors } from './actors';
 import { windUniforms } from './wind';
@@ -331,10 +332,10 @@ export function Grass() {
   });
 
   return (
-    <>
+    <group ref={notMirrored}>
       {patches.map((p, i) => (
         <mesh key={i} geometry={p.geometry} material={material} receiveShadow />
       ))}
-    </>
+    </group>
   );
 }

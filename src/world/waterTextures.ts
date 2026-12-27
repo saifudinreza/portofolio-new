@@ -95,7 +95,7 @@ export function pebbleMap() {
 /** The maps every surface of the river and the pond reads. */
 export const waterMaps = (): Record<string, THREE.IUniform> => ({ uRippleMap: { value: rippleMap() }, uCaustics: { value: causticMap() } });
 
-/** GLSL for the water surfaces. Needs waterLightGlsl first. */
+/** GLSL for the river and the pond. Needs waterLightGlsl and mirrorGlsl first. */
 export const waterSurfaceGlsl = /* glsl */ `
 uniform sampler2D uRippleMap;
 uniform sampler2D uCaustics;
@@ -105,11 +105,22 @@ vec2 rippleSlope(vec2 a, vec2 b) {
   return (texture2D(uRippleMap, a).xy + texture2D(uRippleMap, b).xy - 1.0);
 }
 
-/** The sky in the water, with the dark band of banks and trees that a low, flat reflection picks up instead. */
-vec3 waterReflection(vec3 n, vec3 v) {
+/** Share of light that is mirrored. With a real reflection to show, water seen from above gives more of it than physics would. */
+float waterFresnel(vec3 n, vec3 v) {
+  float base = mix(0.05, 0.2, uMirrorOn);
+  return base + (1.0 - base) * pow(1.0 - max(dot(n, v), 0.0), 4.0);
+}
+
+/**
+ * What the water mirrors: the world where the mirror holds it, and otherwise the sky, with the dark band of banks and
+ * trees that a low, flat reflection picks up instead.
+ */
+vec3 waterReflection(vec3 world, vec3 n, vec3 v) {
   float up = clamp(reflect(-v, n).y, 0.0, 1.0);
   vec3 trees = vec3(0.09, 0.15, 0.07) * uAmbient;
-  return mix(mix(trees, uSky, 0.35), skyReflection(n, v), smoothstep(0.04, 0.3, up));
+  vec3 sky = mix(mix(trees, uSky, 0.35), skyReflection(n, v), smoothstep(0.04, 0.3, up));
+  vec4 seen = mirrored(world, n);
+  return sky * (1.0 - clamp(seen.a, 0.0, 1.0)) + seen.rgb;
 }
 
 /** Sun on the ripples: a tight sparkle inside a soft sheen. */

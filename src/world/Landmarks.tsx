@@ -3,6 +3,7 @@ import { useFrame } from '@react-three/fiber';
 import { Text } from '@react-three/drei';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { shade } from './shading';
 import { landmarks, palette, plazaPlanters, rng } from './layout';
 import { M, gable, limb, shapes, softBox, taper, turned } from './geo';
 import { Pile, type Add, type BuiltMesh } from './surfaces';
@@ -281,8 +282,8 @@ function Garden() {
     return {
       meshes: g.meshes,
       plants: [
-        make(cabbageGeometry(), new THREE.MeshStandardMaterial({ color: '#9DBB76', roughness: 0.75, side: THREE.DoubleSide }), g.cabbages, ['#FFFFFF', '#E3F2CF', '#D2DCC0']),
-        make(maizeGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), g.maize, ['#FFFFFF', '#F1F0D2', '#DDEBC8']),
+        make(cabbageGeometry(), shade(new THREE.MeshStandardMaterial({ color: '#9DBB76', roughness: 0.75, side: THREE.DoubleSide }), { scatter: 0.8 }), g.cabbages, ['#FFFFFF', '#E3F2CF', '#D2DCC0']),
+        make(maizeGeometry(), shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8, side: THREE.DoubleSide }), { scatter: 0.8 }), g.maize, ['#FFFFFF', '#F1F0D2', '#DDEBC8']),
       ],
     };
   }, []);

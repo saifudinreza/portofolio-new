@@ -33,6 +33,7 @@ Vegetation hues (grass, trees, bushes) live in their own shaders and `foliage.ts
 - Textures are drawn in code (`textures.ts`, `decorTextures.ts`, `foliageTextures.ts`, `surfaceTextures.ts`); keep them low-frequency and tinted by the material colour. Leaves, bark, gravel and water ripples may carry finer detail.
 - Shapes are rounded or bevelled (`RoundedBoxGeometry`), low poly with smooth normals. Small props are instanced.
 - Buildings, monuments and props are put together with `Pile` from the named materials in `surfaces.ts`: one merged mesh per material and place. Use those names before adding a material. High adds a lot of contrast, so pick lighter, softer colours than you want to see.
+- Skin, petals, thin cloth and big leaves let sunlight through, and most solid things carry a faint sky-coloured rim: switch these on with `shade()` from `shading.ts`. Its world-space grain (`detail`) is only for things that never move, or it would swim over them.
 - Anything that glows (lamps, lighthouse, headlights) uses an emissive material registered with `trackLamp` / `trackHeadlight` so it brightens at night.
 - People and animals are animated low-poly GLB models (`public/models/`, loaded through `rig.tsx`): one mesh each, vertex colours, no textures. Recolour them through their slots rather than adding materials.
 - Shadows come from the sun only (Low has soft blobs instead); the solid core of a tree casts the canopy's shadow (the leaf cards do not).
@@ -43,7 +44,7 @@ All values are keyframes in `src/world/dayCycle.ts`; the "day" keyframe is the r
 
 | Time | Sun | Fill | Sky | Mood |
 |---|---|---|---|---|
-| Day | warm gold `#FFD9A0`, strong (2.5) | warm sky, caramel ground bounce | teal zenith, honey horizon | sunny afternoon |
+| Day | warm gold `#FFD9A0`, strong (3.7), low enough for long shadows | warm sky, caramel ground bounce, kept low so the shadows read | teal zenith, honey horizon | sunny afternoon |
 | Dusk | orange `#FF9E5E` | peach | violet zenith, orange horizon | golden hour |
 | Night | cool blue moonlight (0.55) | indigo | deep navy | readable, lamps and headlights glow |
 | Rain | dimmer, 40% less sun | greyed | grey-blue | calm, not gloomy; no lightning |

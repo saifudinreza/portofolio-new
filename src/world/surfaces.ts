@@ -5,6 +5,7 @@ import { mergeParts, metreUv } from './geo';
 import { surfaceMaps, type SurfaceKind } from './surfaceTextures';
 import { foliageFillMap } from './foliageTextures';
 import { trackLamp } from './dayCycle';
+import { shade } from './shading';
 
 type Look = {
   color: string;
@@ -20,14 +21,16 @@ type Look = {
   relief?: number;
   /** the grain follows the longest side of each part */
   grain?: boolean;
+  /** rough to the touch: fine procedural bumps on top of the map */
+  gritty?: boolean;
 };
 
 const looks = {
-  stone: { color: '#D9CFBB', map: 'masonry', rough: 0.95, moss: 0.45, grime: 0.5 },
+  stone: { color: '#D9CFBB', map: 'masonry', rough: 0.95, moss: 0.45, grime: 0.5, gritty: true },
   /** dressed stone without joints: mouldings, steps, columns */
-  trim: { color: '#EDE3CF', map: 'plaster', rough: 0.85, moss: 0.18, grime: 0.35 },
-  wall: { color: '#F1E2C4', map: 'plaster', rough: 0.95, grime: 0.55 },
-  brick: { color: '#C98A68', map: 'masonry', rough: 0.95, moss: 0.2, grime: 0.4 },
+  trim: { color: '#EDE3CF', map: 'plaster', rough: 0.85, moss: 0.18, grime: 0.35, gritty: true },
+  wall: { color: '#F1E2C4', map: 'plaster', rough: 0.95, grime: 0.55, gritty: true },
+  brick: { color: '#C98A68', map: 'masonry', rough: 0.95, moss: 0.2, grime: 0.4, gritty: true },
   roof: { color: '#D98363', map: 'tiles', rough: 0.85, moss: 0.12 },
   slate: { color: '#5FA79B', map: 'tiles', rough: 0.6, metal: 0.15, relief: 0.6 },
   thatch: { color: '#D9B878', map: 'thatch', rough: 1, moss: 0.12 },
@@ -40,7 +43,7 @@ const looks = {
   iron: { color: '#4A505C', map: 'plaster', rough: 0.55, metal: 0.55, relief: 0.6 },
   rubber: { color: '#33363C', rough: 0.95 },
   leaf: { color: '#86AE5C', rough: 0.95 },
-  soil: { color: '#8A6547', map: 'plaster', rough: 1 },
+  soil: { color: '#8A6547', map: 'plaster', rough: 1, gritty: true },
   straw: { color: '#E7C774', map: 'thatch', rough: 1 },
   paper: { color: '#FFF6E6', rough: 0.85 },
   cloth: { color: '#FFF1DC', map: 'plaster', rough: 0.95, twoSided: true },
@@ -91,9 +94,14 @@ export function surface(s: Surface) {
   if (s === 'leaf') m.map = foliageFillMap();
   else if (look.map) {
     Object.assign(m, surfaceMaps(look.map));
+    // the map only takes roughness away, so start a little higher to end up at the look's own value on average
+    m.roughness = Math.min(1, m.roughness * 1.15);
     m.normalScale.setScalar(look.relief ?? 1);
   }
   if (look.moss || look.grime) weather(m, look.moss ?? 0, look.grime ?? 0);
+  if (look.gritty) shade(m, { detail: [9, 0.02] });
+  if (look.twoSided) shade(m, { scatter: 0.6 });
+  if (!look.glow) shade(m, { rim: 0.3 });
   if (look.glow) {
     m.emissive.set(look.glow[0]);
     m.emissiveIntensity = look.glow[1];

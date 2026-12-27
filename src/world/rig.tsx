@@ -2,6 +2,7 @@ import { Component, useEffect, useMemo, type ReactNode } from 'react';
 import { useGLTF } from '@react-three/drei';
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { shade } from './shading';
 
 /**
  * Animated GLB models (public/models). Each file is one skinned mesh, so a person or an animal costs a single draw
@@ -12,7 +13,16 @@ const url = (name: string) => `/models/${name}.glb`;
 export const loadModels = (names: readonly string[]) => names.forEach((n) => useGLTF.preload(url(n), false, true));
 
 let shared: THREE.MeshStandardMaterial | null = null;
-const rigMaterial = () => (shared ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }));
+/** Everyone's material. Sunlight reddens inside skin; clothes, hair and fur only let a little through. */
+function rigMaterial() {
+  if (shared) return shared;
+  shared = shade(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 }), { rim: 0.55, scatter: '0.25 + 0.95 * vSkin', tint: '#FF9A78' });
+  shared.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'attribute float aSkin;\nvarying float vSkin;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvSkin = aSkin;');
+    shader.fragmentShader = 'varying float vSkin;\n' + shader.fragmentShader;
+  };
+  return shared;
+}
 
 const FADE = 0.22;
 
@@ -46,12 +56,17 @@ export function useRig(name: string, height: number, colors: Record<string, stri
       const slot = source.getAttribute('_slot');
       const from = source.getAttribute('color');
       const out = new Float32Array(from.count * 3);
+      const skin = new Float32Array(from.count);
+      const skinSlot = slots.indexOf('Skin');
       const paint = slots.map((s) => (wanted[s] ? new THREE.Color(wanted[s]) : null));
       for (let i = 0; i < from.count; i++) {
-        const c = paint[Math.round(slot.getX(i))];
+        const s = Math.round(slot.getX(i));
+        const c = paint[s];
+        skin[i] = s === skinSlot ? 1 : 0;
         out.set(c ? [c.r, c.g, c.b] : [from.getX(i), from.getY(i), from.getZ(i)], i * 3);
       }
       g.setAttribute('color', new THREE.BufferAttribute(out, 3));
+      g.setAttribute('aSkin', new THREE.BufferAttribute(skin, 1));
       mesh.geometry = g;
       mesh.material = rigMaterial();
       mesh.castShadow = true;

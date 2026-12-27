@@ -11,6 +11,7 @@ import { palette } from './layout';
 import { StagedWorld } from './StagedWorld';
 import { BlobShadows } from './BlobShadows';
 import { treeShade } from './Trees';
+import { Mirror, notMirrored } from './Mirror';
 import { P } from './StatsPart';
 
 // Post-processing only runs on high quality, so its library loads in its own chunk and only when needed.
@@ -54,13 +55,18 @@ export function Experience({ debug = false }: { debug?: boolean }) {
       {/* image-based reflections cost a lookup on every lit pixel (grass included), so not on low */}
       {tier !== 'low' && <EnvLighting />}
       <P n="Sky + clouds + sea">
-        <Sky />
-        <Clouds />
-        <Sea />
+        <group ref={notMirrored}>
+          <Sky />
+          <Clouds />
+          <Sea />
+        </group>
       </P>
+      <Mirror />
       {tier !== 'low' && (
         <P n="Rain">
-          <Rain />
+          <group ref={notMirrored}>
+            <Rain />
+          </group>
         </P>
       )}
       <Lights />

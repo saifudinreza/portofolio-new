@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame } from '@react-three/fiber';
 import { BallCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
+import { mirrorGlsl, mirrorOnto, mirrorUniforms, notMirrored } from './Mirror';
+import { shade } from './shading';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RIVER_BANK, RIVER_HALF_WIDTH, RIVER_WATER, WORLD_SIZE, bridge, distanceToSegment, inRiver, palette, riverBedHeight, riverPath, rng, roadSegments, terrainHeight, type RiverPoint } from './layout';
 import { SEA_LEVEL } from './Atmosphere';
@@ -107,6 +109,7 @@ uniform float uTime;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
 ${waterLightGlsl}
+${mirrorGlsl}
 ${waterSurfaceGlsl}
 varying vec3 vWorld;
 varying vec2 vRiver;
@@ -132,11 +135,11 @@ void main() {
   vec3 glint = waterGlint(normalize(vec3(sparkle.x, 1.0, sparkle.y)), v, dist);
 
   // clear at the edges, where the gravel shows through; the deeper the water the more of its own colour it has
-  float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
+  float fresnel = waterFresnel(n, v);
   float body = mix(0.12, 0.78, depth);
   float alpha = 1.0 - (1.0 - body) * (1.0 - fresnel);
   vec3 water = mix(uShallow, uDeep, depth) * uAmbient * (1.0 + (slope.x + slope.y) * 1.3);
-  vec3 color = (water * body * (1.0 - fresnel) + waterReflection(n, v) * fresnel) / alpha;
+  vec3 color = (water * body * (1.0 - fresnel) + waterReflection(vWorld, n, v) * fresnel) / alpha;
 
   // foam: a broken line along both banks and a few loose rafts drifting mid-river
   float patches = texture2D(uRippleMap, vec2(r.x * 0.05, (r.y - uTime * 0.5) * 0.024)).r;
@@ -243,7 +246,7 @@ function waterMaterial(time: THREE.IUniform) {
       },
     ]),
   });
-  return shareUniforms(material, { uTime: time, ...waterLight, ...waterMaps() });
+  return shareUniforms(material, { uTime: time, ...waterLight, ...waterMaps(), ...mirrorUniforms('river') });
 }
 
 /** River bed: gravel, sandier towards the banks, wobbling a little under the moving water, with caustics on top. */
@@ -373,6 +376,7 @@ export function River() {
     // a little wider than the channel, so the water's edge always runs into the sloping bank
     const water = new THREE.Mesh(ribbon(-SHORE - 0.15, SHORE + 0.15, RIVER_WATER), waterMaterial(time));
     water.renderOrder = 2;
+    water.onBeforeRender = mirrorOnto('river');
     // the strips below follow the trench (a hair above it, so they never sink into the ground mesh)
     const onBed = (across: number) => riverBedHeight(Math.abs(across)) + 0.03;
     const bed = new THREE.Mesh(ribbon(-H - 0.2, H + 0.2, onBed, 9), bedMaterial(time));
@@ -527,7 +531,7 @@ export function River() {
       flowerSpots.push({ x, y: terrainHeight(x, z), z, h: 0.18 + r() * 0.2, c: flowerColors[Math.floor(r() * flowerColors.length)] });
     }
     const stemMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.012, 0.016, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#5E8A3E', roughness: 1 }), flowerSpots.length);
-    const bloomMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.065, 0), new THREE.MeshStandardMaterial({ roughness: 0.8 }), flowerSpots.length);
+    const bloomMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(0.065, 0), shade(new THREE.MeshStandardMaterial({ roughness: 0.8 }), { scatter: 0.9 }), flowerSpots.length);
     flowerSpots.forEach((k, i) => {
       stemMesh.setMatrixAt(i, matrix.compose(v.set(k.x, k.y, k.z), q.identity(), sc.set(1, k.h, 1)));
       bloomMesh.setMatrixAt(i, matrix.compose(v.set(k.x, k.y + k.h, k.z), q.identity(), sc.set(1, 0.8, 1)));
@@ -664,19 +668,19 @@ export function River() {
           <BallCollider key={i} args={[b.s * 0.9]} position={[b.x, b.y + b.s * 0.3, b.z]} />
         ))}
       </RigidBody>
-      <primitive object={scene.bed} />
-      <primitive object={scene.banks} />
-      <primitive object={scene.water} />
-      <primitive object={scene.pebbleMesh} />
+      <primitive object={scene.bed} ref={notMirrored} />
+      <primitive object={scene.banks} ref={notMirrored} />
+      <primitive object={scene.water} ref={notMirrored} />
+      <primitive object={scene.pebbleMesh} ref={notMirrored} />
       <primitive object={scene.boulderMesh} />
       <primitive object={scene.streamMesh} />
-      <primitive object={scene.wakes} />
+      <primitive object={scene.wakes} ref={notMirrored} />
       <primitive object={scene.reedMesh} />
       <primitive object={scene.slopeRockMesh} />
-      <primitive object={scene.stemMesh} />
+      <primitive object={scene.stemMesh} ref={notMirrored} />
       <primitive object={scene.bloomMesh} />
-      <primitive object={scene.falls} />
-      <primitive object={scene.foams} />
+      <primitive object={scene.falls} ref={notMirrored} />
+      <primitive object={scene.foams} ref={notMirrored} />
       <primitive object={scene.dropMesh} />
     </group>
   );

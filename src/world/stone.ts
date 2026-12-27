@@ -1,6 +1,7 @@
 // Organic stones: a lumpy icosphere and a material that grows moss on whatever faces up.
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { shade } from './shading';
 
 /** Lumpy smooth stone: an icosphere pushed in and out by a few sines, so no two sides look alike. `worn` rounds off the facets, like a stone water has run over. */
 export function rockGeometry(seed: number, detail = 2, worn = false) {
@@ -30,7 +31,7 @@ export function rockGeometry(seed: number, detail = 2, worn = false) {
  * stone dark and shiny below and just above it, where the water keeps it wet.
  */
 export function mossyStoneMaterial(moss = 0.6, waterline?: number) {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.9 });
+  const material = shade(new THREE.MeshStandardMaterial({ roughness: 0.9 }), { detail: [6, 0.045], rim: 0.3 });
   material.onBeforeCompile = (shader) => {
     if (waterline !== undefined) wetStone(shader, waterline);
     shader.vertexShader = 'varying float vUp;\n' + shader.vertexShader.replace(

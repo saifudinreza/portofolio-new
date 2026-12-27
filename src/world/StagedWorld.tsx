@@ -26,6 +26,7 @@ import { Bridge } from './Bridge';
 import { Npcs } from './Npc';
 import { Wildlife } from './Wildlife';
 import { Optional } from './rig';
+import { StillWorld } from './StillWorld';
 import { ImpactParticles } from './Impacts';
 import { letterColors } from './layout';
 
@@ -40,13 +41,13 @@ const STAGES: (() => ReactNode)[] = [
   // 0: the island itself
   () => (
   <>
-    <P n="Ground, cliffs, roads">
+    <P n="Ground, cliffs, roads" still>
       <Ground />
       <Cliffs />
       <Paths />
       <HomeText />
     </P>
-    <P n="Playground + circuit">
+    <P n="Playground + circuit" still>
       <Playground />
       <Circuit />
     </P>
@@ -55,35 +56,35 @@ const STAGES: (() => ReactNode)[] = [
   // 1: the heaviest scatter
   () => (
   <>
-    <P n="Trees"><Trees /></P>
-    <P n="Grass"><Grass /></P>
+    <P n="Trees" still><Trees /></P>
+    <P n="Grass" still><Grass /></P>
   </>
   ),
   // 2
   () => (
   <>
-    <P n="Details"><Details /></P>
-    <P n="Decor"><Decor /></P>
-    <P n="Scenery"><Scenery /></P>
+    <P n="Details" still><Details /></P>
+    <P n="Decor" still><Decor /></P>
+    <P n="Scenery" still><Scenery /></P>
     <P n="Collectibles"><Collectibles /></P>
   </>
   ),
   // 3: water
   () => (
   <>
-    <P n="Pond"><Pond /></P>
-    <P n="River + bridge">
+    <P n="Pond" still><Pond /></P>
+    <P n="River + bridge" still>
       <River />
       <RiverProps />
       <Bridge />
     </P>
-    <P n="Waterfall"><Waterfall /></P>
+    <P n="Waterfall" still><Waterfall /></P>
   </>
   ),
   // 4: the areas you drive to, and the letters
   () => (
   <>
-    <P n="Zones">
+    <P n="Zones" still>
       <ImpactParticles />
       <ProjectsArea />
       <Warehouse />
@@ -91,11 +92,11 @@ const STAGES: (() => ReactNode)[] = [
       <ExperienceArea />
       <ContactArea />
     </P>
-    <P n="Letters">
+    <P n="Letters" still>
       <Letters text="REZA" size={2.6} depth={0.9} position={[0, 0, -3]} colors={letterColors} gap={0.25} />
     </P>
-    <P n="Project monuments"><ProjectMonuments /></P>
-    <P n="Landmarks"><Landmarks /></P>
+    <P n="Project monuments" still><ProjectMonuments /></P>
+    <P n="Landmarks" still><Landmarks /></P>
   </>
   ),
   // 5: people and animals
@@ -165,6 +166,7 @@ export function StagedWorld() {
           <Stage />
         </Suspense>
       ))}
+      {built >= STAGES.length && <StillWorld />}
     </>
   );
 }

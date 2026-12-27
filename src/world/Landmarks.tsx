@@ -4,6 +4,7 @@ import { Text } from '@react-three/drei';
 import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { shade } from './shading';
+import { moves } from './StillWorld';
 import { landmarks, palette, plazaPlanters, rng } from './layout';
 import { M, gable, limb, shapes, softBox, taper, turned } from './geo';
 import { Pile, type Add, type BuiltMesh } from './surfaces';
@@ -135,7 +136,7 @@ function Windmill() {
         </>
       }
     >
-      <group ref={turning} position={[0, HUB.y, HUB.z]} rotation={[0, 0, 0.4]}>
+      <group ref={turning} userData={moves} position={[0, HUB.y, HUB.z]} rotation={[0, 0, 0.4]}>
         <Built meshes={sails} />
       </group>
     </Place>
@@ -744,7 +745,7 @@ function Balloon() {
   });
   return (
     <Place at={landmarks.balloon} meshes={ground} solids={<CylinderCollider args={[1.1, 1.3]} position={[0, 1.1, 0]} />}>
-      <group ref={floating} position={[0, 1.15, 0]}>
+      <group ref={floating} userData={moves} position={[0, 1.15, 0]}>
         <Built meshes={air} />
       </group>
     </Place>

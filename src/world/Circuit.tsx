@@ -2,6 +2,7 @@ import { Text } from '@react-three/drei';
 import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import { circuitGates, palette } from './layout';
 import { DISPLAY_FONT, isCar } from './common';
+import { Merged } from './Merged';
 import { passGate, useCircuit } from '../game/circuit';
 
 const POST_X = 2.6; // posts just outside the 3.8 m wide road
@@ -18,12 +19,14 @@ function Gate({ index, x, z, yaw }: { index: number; x: number; z: number; yaw: 
   return (
     <>
       <group position={[x, 0, z]} rotation={[0, yaw, 0]}>
-        {[-POST_X, POST_X].map((px) => (
-          <mesh key={px} position={[px, POST_H / 2, 0]} castShadow>
-            <cylinderGeometry args={[0.08, 0.1, POST_H, 10]} />
-            <meshStandardMaterial color={palette.cream} roughness={0.6} />
-          </mesh>
-        ))}
+        <Merged>
+          {[-POST_X, POST_X].map((px) => (
+            <mesh key={px} position={[px, POST_H / 2, 0]} castShadow>
+              <cylinderGeometry args={[0.08, 0.1, POST_H, 10]} />
+              <meshStandardMaterial color={palette.cream} roughness={0.6} />
+            </mesh>
+          ))}
+        </Merged>
         <mesh position={[0, POST_H - 0.25, 0]} castShadow>
           <boxGeometry args={[POST_X * 2 + 0.2, 0.46, 0.08]} />
           <meshStandardMaterial color={color} emissive={color} emissiveIntensity={lit ? 0.9 : 0.05} roughness={0.7} />

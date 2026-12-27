@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { Text } from '@react-three/drei';
 import { CuboidCollider, RigidBody, type IntersectionEnterPayload } from '@react-three/rapier';
 import { palette } from './layout';
+import { Merged } from './Merged';
 
 export const DISPLAY_FONT = '/fonts/ArchivoBlack-Regular.ttf';
 export const BODY_FONT = '/fonts/DMSans.ttf';
@@ -68,20 +69,26 @@ export function Signboard({ position, rotation = 0, width = 4, height = 1.6, col
   children?: ReactNode;
 }) {
   const postH = 1.2 + height;
+  const posts = [-width / 2 + 0.2, width / 2 - 0.2];
   return (
     <group position={position} rotation={[0, rotation, 0]}>
-      <RigidBody type="fixed" colliders="cuboid" userData={{ material: 'wood' }}>
-        {[-width / 2 + 0.2, width / 2 - 0.2].map((x) => (
+      <RigidBody type="fixed" colliders={false} userData={{ material: 'wood' }}>
+        {posts.map((x) => (
+          <CuboidCollider key={x} args={[0.09, postH / 2, 0.09]} position={[x, postH / 2, -0.05]} />
+        ))}
+      </RigidBody>
+      <Merged>
+        {posts.map((x) => (
           <mesh key={x} position={[x, postH / 2, -0.05]} castShadow>
             <boxGeometry args={[0.18, postH, 0.18]} />
             <meshStandardMaterial color={palette.woodDark} />
           </mesh>
         ))}
-      </RigidBody>
-      <mesh position={[0, 1.2 + height / 2, 0.06]} castShadow receiveShadow>
-        <boxGeometry args={[width, height, 0.14]} />
-        <meshStandardMaterial color={color} roughness={0.8} />
-      </mesh>
+        <mesh position={[0, 1.2 + height / 2, 0.06]} castShadow receiveShadow>
+          <boxGeometry args={[width, height, 0.14]} />
+          <meshStandardMaterial color={color} roughness={0.8} />
+        </mesh>
+      </Merged>
       <group position={[0, 1.2 + height / 2, 0.14]}>{children}</group>
     </group>
   );

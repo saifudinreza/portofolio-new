@@ -7,6 +7,7 @@ import { M, gable, limb, shapes, softBox, turned } from './geo';
 import { Pile } from './surfaces';
 import { at, barrel, railFence, windowAt } from './builders';
 import { Built } from './Built';
+import { moves } from './StillWorld';
 import { rockGeometry } from './stone';
 import { dayState } from './dayState';
 import { reducedMotion } from '../ui/device';
@@ -140,7 +141,7 @@ export function Lighthouse() {
   return (
     <group position={[lighthouse.x, 0, lighthouse.z]}>
       <Built meshes={meshes} />
-      <group ref={beams} position={[0, HEIGHT + 0.92, 0]} visible={false}>
+      <group ref={beams} userData={moves} position={[0, HEIGHT + 0.92, 0]} visible={false}>
         <mesh geometry={beam.geometry} material={beam.material} />
         <mesh geometry={beam.geometry} material={beam.material} rotation={[0, Math.PI, 0]} />
       </group>

@@ -6,6 +6,8 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { Project } from '../data/profile';
 import { palette } from './layout';
+import { Merged } from './Merged';
+import { moves } from './StillWorld';
 
 const M = ({ color, emissive, rough = 0.55, metal = 0 }: { color: string; emissive?: string; rough?: number; metal?: number }) => (
   <meshStandardMaterial color={color} roughness={rough} metalness={metal} emissive={emissive ?? '#000'} emissiveIntensity={emissive ? 0.5 : 0} />
@@ -157,13 +159,15 @@ export function ProjectProp({ kind, color }: { kind: Project['prop']; color: str
     ref.current.position.y = 1.2 + Math.sin(clock.elapsedTime * 1.6) * 0.12;
   });
   return (
-    <group ref={ref} scale={0.9}>
-      {kind === 'register' && <Register color={color} />}
-      {kind === 'house' && <House color={color} />}
-      {kind === 'coins' && <Coins color={color} />}
-      {kind === 'sofa' && <Sofa color={color} />}
-      {kind === 'bot' && <Bot color={color} />}
-      {kind === 'phone' && <Phone />}
+    <group ref={ref} scale={0.9} userData={moves}>
+      <Merged>
+        {kind === 'register' && <Register color={color} />}
+        {kind === 'house' && <House color={color} />}
+        {kind === 'coins' && <Coins color={color} />}
+        {kind === 'sofa' && <Sofa color={color} />}
+        {kind === 'bot' && <Bot color={color} />}
+        {kind === 'phone' && <Phone />}
+      </Merged>
     </group>
   );
 }

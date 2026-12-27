@@ -46,6 +46,14 @@ function Animal({ kind, x, z, seed }: { kind: Kind; x: number; z: number; seed: 
     return () => void actors.delete(a);
   }, []);
 
+  // out of sight, its 50-odd bones need no updating either
+  useEffect(() => {
+    const g = group.current;
+    if (!g) return;
+    const update = g.updateMatrixWorld;
+    g.updateMatrixWorld = (force) => void (g.visible && update.call(g, force));
+  }, []);
+
   useFrame((_, rawDt) => {
     const g = group.current;
     if (!g) return;

@@ -8,12 +8,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RIVER_BANK, RIVER_HALF_WIDTH, WORLD_SIZE, aboutArea, contactPads, experienceArea, distanceToSegment, isClear, palette, pondDistance, projectPadPositions, riverDistance, rng, roadSegments, scaled, trails, warehouse, zones } from './layout';
 import { projects } from '../data/profile';
 import { carState } from './carState';
-import { trackLamp } from './dayCycle';
 import { useStore, type Tier } from '../store';
 import { DISPLAY_FONT } from './common';
 import { mossyStoneMaterial, rockGeometry } from './stone';
 import { fallenLeafMap, keyMarkerTexture, lightPoolMap, pavingMap } from './decorTextures';
 import { woodMap } from './textures';
+import { M, limb, shapes, softBox, taper, turned } from './geo';
+import { Pile } from './surfaces';
+import { Built } from './Built';
 
 const HALF = WORLD_SIZE / 2;
 const FIREFLIES: Record<Tier, number> = { low: 0, medium: 36, high: 64 };
@@ -213,7 +215,7 @@ const signYaw = (zone: (typeof signTargets)[number]['zone']) => {
 };
 
 function Signpost() {
-  // everything static is two meshes: the post with its knob, and the four boards coloured per vertex
+  // the post on its cobble footing, and one mesh for the four boards, coloured per vertex
   const { post, boards } = useMemo(() => {
     const colour = (g: THREE.BufferGeometry, c: string) => {
       const n = g.toNonIndexed();
@@ -221,10 +223,13 @@ function Signpost() {
       n.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n.getAttribute('position').count }, () => [col.r, col.g, col.b]).flat(), 3));
       return n;
     };
-    const post = mergeGeometries([
-      colour(new THREE.CylinderGeometry(0.07, 0.09, 2.7, 10).translate(0, 1.35, 0), palette.woodDark),
-      colour(new THREE.SphereGeometry(0.1, 12, 8).translate(0, 2.74, 0), palette.yellow),
-    ])!;
+    const pile = new Pile();
+    pile.add('wood', shapes.cyl(0.075, 0.1, 2.7, 10));
+    for (let i = 0; i < 4; i++) pile.add('iron', shapes.torus(0.09, 0.014, Math.PI * 2, 5, 16), M(0, 2.4 - i * 0.38, 0, Math.PI / 2));
+    pile.add('gold', turned([[0.09, 0], [0.12, 0.05], [0.05, 0.12], [0.09, 0.2], [0.01, 0.3]], 14), M(0, 2.68, 0));
+    pile.add('stone', shapes.cyl(0.34, 0.42, 0.2, 12));
+    pile.add('trim', shapes.cyl(0.26, 0.34, 0.07, 12), M(0, 0.2, 0));
+    const post = pile.meshes();
     const boards = mergeGeometries(
       signTargets.map((t, i) => colour(arrowGeometry(1.5, 0.32).rotateY(signYaw(t.zone)).translate(0, 2.4 - i * 0.38, 0), t.color)),
     )!;
@@ -235,9 +240,7 @@ function Signpost() {
       <RigidBody type="fixed" colliders={false} userData={{ material: 'wood' }}>
         <CylinderCollider args={[1.35, 0.1]} position={[0, 1.35, 0]} />
       </RigidBody>
-      <mesh geometry={post} castShadow>
-        <meshStandardMaterial vertexColors roughness={0.8} />
-      </mesh>
+      <Built meshes={post} />
       <mesh geometry={boards} castShadow>
         <meshStandardMaterial vertexColors roughness={0.7} />
       </mesh>
@@ -265,32 +268,32 @@ function Lanterns() {
     }
     return out;
   }, []);
-  const parts = useMemo(() => {
-    const stone = new THREE.MeshStandardMaterial({ color: '#CFC4B0', roughness: 0.95 });
-    const glow = trackLamp(new THREE.MeshStandardMaterial({ color: '#FFE3A6', emissive: '#FFB547', emissiveIntensity: 2.2, roughness: 0.4 }));
-    const body = mergeGeometries([
-      new THREE.CylinderGeometry(0.26, 0.32, 0.16, 10).translate(0, 0.08, 0),
-      new THREE.CylinderGeometry(0.1, 0.13, 0.55, 10).translate(0, 0.43, 0),
-      new RoundedBoxGeometry(0.46, 0.08, 0.46, 2, 0.02).translate(0, 0.74, 0),
-      new THREE.ConeGeometry(0.4, 0.26, 4, 1).rotateY(Math.PI / 4).translate(0, 1.18, 0),
-      new THREE.SphereGeometry(0.05, 8, 6).translate(0, 1.33, 0),
-    ].map((g) => g.toNonIndexed()))!;
-    const light = new RoundedBoxGeometry(0.3, 0.28, 0.3, 2, 0.04).translate(0, 0.92, 0);
-    const pool = new THREE.MeshBasicMaterial({ color: '#FFC870', map: lightPoolMap(), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
-    return { stone, glow, body, light, pool };
-  }, []);
   const meshes = useMemo(() => {
+    const pile = new Pile();
+    for (const [x, z] of spots) {
+      // turned to face the middle of the plaza
+      const add = pile.within(M(x, 0, z, 0, Math.atan2(-x, 1.5 - z), 0));
+      add('trim', shapes.cyl(0.3, 0.34, 0.1, 6));
+      add('stone', turned([[0.27, 0], [0.25, 0.08], [0.13, 0.14], [0.1, 0.3], [0.12, 0.34], [0.12, 0.38], [0.1, 0.42], [0.13, 0.58], [0.26, 0.66], [0.29, 0.72], [0.02, 0.73]], 18), M(0, 0.1, 0));
+      add('glow', softBox(0.25, 0.27, 0.25, 0.03), M(0, 0.83, 0));
+      for (const a of [-1, 1]) for (const b of [-1, 1]) add('trim', shapes.box(0.05, 0.28, 0.05), M(a * 0.14, 0.82, b * 0.14));
+      add('trim', softBox(0.4, 0.05, 0.4, 0.015), M(0, 1.09, 0));
+      // a stone roof whose eaves sweep up at the corners
+      add('stone', taper(0.62, 0.62, 0.09, 0.44, 0.44), M(0, 1.14, 0));
+      add('stone', taper(0.44, 0.44, 0.14, 0.12, 0.12), M(0, 1.23, 0));
+      for (const a of [-1, 1]) for (const b of [-1, 1]) add('stone', limb([a * 0.12, 1.33, b * 0.12], [a * 0.33, 1.21, b * 0.33], 0.025, 0.035, 5));
+      add('trim', turned([[0.05, 0], [0.09, 0.05], [0.06, 0.12], [0.01, 0.19]], 10), M(0, 1.36, 0));
+    }
+    return pile.meshes();
+  }, [spots]);
+  const pools = useMemo(() => {
     const m = new THREE.Matrix4();
-    const make = (g: THREE.BufferGeometry, mat: THREE.Material, shadow: boolean) => {
-      const mesh = new THREE.InstancedMesh(g, mat, spots.length);
-      spots.forEach(([x, z], i) => mesh.setMatrixAt(i, m.makeTranslation(x, 0, z)));
-      mesh.castShadow = shadow;
-      mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      return mesh;
-    };
-    return [make(parts.body, parts.stone, true), make(parts.light, parts.glow, false), make(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2).translate(0, 0.015, 0), parts.pool, false)];
-  }, [spots, parts]);
+    const pool = new THREE.MeshBasicMaterial({ color: '#FFC870', map: lightPoolMap(), transparent: true, opacity: 0.35, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false });
+    const mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(3.2, 3.2).rotateX(-Math.PI / 2).translate(0, 0.015, 0), pool, spots.length);
+    spots.forEach(([x, z], i) => mesh.setMatrixAt(i, m.makeTranslation(x, 0, z)));
+    mesh.computeBoundingSphere();
+    return mesh;
+  }, [spots]);
   return (
     <>
       <RigidBody type="fixed" colliders={false} userData={{ material: 'stone' }}>
@@ -298,30 +301,25 @@ function Lanterns() {
           <CylinderCollider key={i} args={[0.6, 0.3]} position={[x, 0.6, z]} />
         ))}
       </RigidBody>
-      {meshes.map((mesh, i) => (
-        <primitive key={i} object={mesh} />
-      ))}
+      <Built meshes={meshes} />
+      <primitive object={pools} />
     </>
   );
 }
 
 // ---------- things to knock about ----------
 
+/** A steel oil drum: rolled rims, two pressed ribs, sunken lids and a bung, painted by the material's colour. */
 function barrelGeometry() {
-  const pts: THREE.Vector2[] = [];
-  for (let i = 0; i <= 10; i++) {
-    const t = i / 10;
-    pts.push(new THREE.Vector2(0.3 + Math.sin(t * Math.PI) * 0.05, t * 0.9 - 0.45));
-  }
-  const body = new THREE.LatheGeometry(pts, 18);
-  const lids = [0.45, -0.45].map((y) => new THREE.CircleGeometry(0.3, 18).rotateX(y > 0 ? -Math.PI / 2 : Math.PI / 2).translate(0, y, 0));
-  const hoops = [-0.28, 0.28].map((y) => new THREE.TorusGeometry(0.335, 0.018, 6, 24).rotateX(Math.PI / 2).translate(0, y, 0));
-  // one mesh per barrel: painted body and lids, dark iron hoops (vertex colour multiplies the paint)
-  const parts = [body, ...lids, ...hoops].map((g, i) => {
+  const steel = turned([[0.02, 0.02], [0.27, 0.02], [0.28, 0], [0.31, 0], [0.32, 0.03], [0.305, 0.06], [0.305, 0.27], [0.332, 0.3], [0.305, 0.33], [0.305, 0.57], [0.332, 0.6], [0.305, 0.63], [0.305, 0.84], [0.32, 0.87], [0.31, 0.9], [0.28, 0.9], [0.27, 0.875], [0.02, 0.875]], 24);
+  const parts = [
+    { g: steel, shade: 1 },
+    { g: turned([[0.045, 0.875], [0.045, 0.9], [0.005, 0.902]], 10).translate(0.15, 0, 0), shade: 0.4 },
+    { g: new THREE.CylinderGeometry(0.3075, 0.3075, 0.1, 24, 1, true).translate(0, 0.45, 0), shade: 0.55 },
+  ].map(({ g, shade }) => {
     const n = g.toNonIndexed();
-    const c = i < 3 ? 1 : 0.22;
-    n.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n.getAttribute('position').count * 3).fill(c), 3));
-    return n;
+    n.setAttribute('color', new THREE.Float32BufferAttribute(new Array(n.getAttribute('position').count * 3).fill(shade), 3));
+    return n.translate(0, -0.45, 0);
   });
   return mergeGeometries(parts)!;
 }

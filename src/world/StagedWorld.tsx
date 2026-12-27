@@ -10,6 +10,7 @@ import { AboutArea, ContactArea, ProjectsArea, Warehouse } from './Zones';
 import { ProjectMonuments } from './Monuments';
 import { ExperienceArea } from './ExperienceArea';
 import { Scenery } from './Scenery';
+import { Landmarks } from './Landmarks';
 import { Collectibles } from './Collectibles';
 import { Ground, HomeText, Paths, Playground } from './Environment';
 import { Cliffs } from './Atmosphere';
@@ -94,6 +95,7 @@ const STAGES: (() => ReactNode)[] = [
       <Letters text="REZA" size={2.6} depth={0.9} position={[0, 0, -3]} colors={letterColors} gap={0.25} />
     </P>
     <P n="Project monuments"><ProjectMonuments /></P>
+    <P n="Landmarks"><Landmarks /></P>
   </>
   ),
   // 5: people and animals

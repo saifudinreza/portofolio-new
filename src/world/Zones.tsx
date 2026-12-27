@@ -7,6 +7,7 @@ import { AboutMonument } from './AboutMonument';
 import { aboutArea, contactPads, palette, projectPadPositions, warehouse } from './layout';
 import { BODY_FONT, DISPLAY_FONT, GroundText, Sensor, Signboard } from './common';
 import { ProjectProp } from './Props';
+import { WarehouseBuilding } from './WarehouseBuilding';
 import { ProjectBoard } from './ProjectBoard';
 import { Optional } from './rig';
 import { woodMap } from './textures';
@@ -103,20 +104,7 @@ export function Warehouse() {
         <boxGeometry args={[4.9, 0.14, 2.6]} />
         <meshStandardMaterial color={palette.woodDark} />
       </mesh>
-      {/* back shelving */}
-      <RigidBody type="fixed" colliders="cuboid" userData={{ material: 'metal' }}>
-        <mesh position={[warehouse.x, 1.6, warehouse.z - 5.4]} castShadow receiveShadow>
-          <boxGeometry args={[12, 3.2, 0.6]} />
-          <meshStandardMaterial color={palette.navy} />
-        </mesh>
-      </RigidBody>
-      {[0.8, 1.9, 2.9].map((y) => (
-        <mesh key={y} position={[warehouse.x, y, warehouse.z - 5.05]}>
-          <boxGeometry args={[12, 0.08, 0.2]} />
-          <meshStandardMaterial color={palette.yellow} />
-        </mesh>
-      ))}
-      <Text position={[warehouse.x, 2.4, warehouse.z - 5.08]} fontSize={0.7} color={palette.cream} font={DISPLAY_FONT} anchorX="center">WAREHOUSE</Text>
+      <WarehouseBuilding />
       {crates.map((c, i) => (
         <RigidBody key={i} position={c.pos} colliders={false} linearDamping={0.2} angularDamping={0.3} userData={{ material: 'wood' }}>
           <CuboidCollider args={[size / 2, size / 2, size / 2]} mass={0.3} friction={0.7} />

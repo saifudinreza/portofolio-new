@@ -10,6 +10,7 @@ import { windUniforms } from './wind';
 import { trackLamp } from './dayCycle';
 import { woodMap } from './textures';
 import { setCardShare, shrubParts } from './foliage';
+import { limb, turned } from './geo';
 import { useStore } from '../store';
 
 const HALF = WORLD_SIZE / 2;
@@ -215,12 +216,10 @@ function useFurniture() {
 
     // Garden lamp: fluted pole on a stepped base, a curled arm and a six-sided lantern with warm glass.
     const lampGeo = mergeGeometries([
-      new THREE.CylinderGeometry(0.05, 0.075, 2.8, 12).translate(0, 1.4, 0),
-      new THREE.CylinderGeometry(0.14, 0.19, 0.18, 12).translate(0, 0.09, 0),
-      new THREE.CylinderGeometry(0.1, 0.13, 0.14, 12).translate(0, 0.25, 0),
-      new THREE.SphereGeometry(0.07, 10, 8).translate(0, 2.82, 0),
-      new RoundedBoxGeometry(0.05, 0.05, 0.62, 2, 0.02).translate(0, 2.76, 0.28),
-      new THREE.TorusGeometry(0.06, 0.012, 6, 14, Math.PI).rotateY(Math.PI / 2).translate(0, 2.7, 0.08),
+      turned([[0.2, 0], [0.2, 0.08], [0.15, 0.14], [0.14, 0.3], [0.09, 0.36], [0.11, 0.42], [0.065, 0.5], [0.06, 1.3], [0.085, 1.34], [0.085, 1.4], [0.055, 1.44], [0.045, 2.6], [0.075, 2.64], [0.05, 2.72], [0.06, 2.8], [0.01, 2.96]], 14),
+      // the arm sweeps up from the pole and over the lantern, braced by a scroll
+      new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 2.55, 0], [0, 2.8, 0.14], [0, 2.92, 0.36], [0, 2.86, 0.54], [0, 2.74, 0.56]].map((p) => new THREE.Vector3(...(p as [number, number, number])))), 14, 0.022, 7),
+      new THREE.TorusGeometry(0.09, 0.012, 6, 18, Math.PI * 1.6).rotateY(Math.PI / 2).translate(0, 2.64, 0.17),
       new THREE.ConeGeometry(0.18, 0.13, 6).translate(0, 2.71, 0.56),
       new THREE.CylinderGeometry(0.11, 0.09, 0.04, 6).translate(0, 2.38, 0.56),
     ].map((g) => g.toNonIndexed()))!;
@@ -240,11 +239,24 @@ function useFurniture() {
       for (const y of [0.35, 0.7]) rails.push({ m: mat(new THREE.Vector3((f.x1 + f.x2) / 2, y, (f.z1 + f.z2) / 2), yaw, new THREE.Vector3(1, 1, len)) });
     }
 
+    // park bench: rounded slats on a seat that dips and a back that leans, between two cast iron ends with armrests
     const benchGeo = mergeGeometries([
-      ...[-0.16, 0, 0.16].map((z) => new THREE.BoxGeometry(1.5, 0.05, 0.13).translate(0, 0.45, z)),
-      ...[0.55, 0.72].map((y) => new THREE.BoxGeometry(1.5, 0.12, 0.04).translate(0, y, -0.25)),
+      ...[[-0.18, 0.44], [-0.06, 0.43], [0.06, 0.435], [0.18, 0.45]].map(([z, y]) => new RoundedBoxGeometry(1.5, 0.045, 0.1, 1, 0.015).translate(0, y, z)),
+      ...[0.56, 0.68, 0.8].map((y) => new RoundedBoxGeometry(1.5, 0.095, 0.035, 1, 0.012).rotateX(-0.2).translate(0, y, -0.2 - (y - 0.45) * 0.2)),
     ])!;
-    const benchLegGeo = mergeGeometries([-0.62, 0.62].map((x) => new THREE.BoxGeometry(0.06, 0.45, 0.42).translate(x, 0.22, 0)))!;
+    const benchLegGeo = mergeGeometries(
+      [-0.66, 0.66].flatMap((x) =>
+        ([
+          [[x, 0, 0.26], [x, 0.41, 0.17]],
+          [[x, 0, -0.3], [x, 0.41, -0.2]],
+          [[x, 0.41, -0.22], [x, 0.41, 0.2]],
+          [[x, 0.41, -0.21], [x, 0.86, -0.31]],
+          [[x, 0.41, 0.18], [x, 0.63, 0.21]],
+          [[x, 0.63, 0.24], [x, 0.65, -0.26]],
+          [[x, 0.16, 0.225], [x, 0.16, -0.26]],
+        ] as [[number, number, number], [number, number, number]][]).map(([a, b]) => limb(a, b, 0.024, 0.024, 6)),
+      ),
+    )!;
     const benchItems = benches.map((b) => ({ m: mat(new THREE.Vector3(b.x, 0, b.z), b.yaw + Math.PI, 1) }));
 
     return {
@@ -254,7 +266,7 @@ function useFurniture() {
       meshes: [
         instanced(lampGeo, metal, lampItems),
         instanced(bulbGeo, trackLamp(new THREE.MeshStandardMaterial({ color: '#FFF1C9', emissive: '#FFC26B', emissiveIntensity: 2.6, roughness: 0.3 })), lampItems, false),
-        instanced(new THREE.BoxGeometry(0.1, 0.9, 0.1), wood, posts),
+        instanced(mergeGeometries([new RoundedBoxGeometry(0.11, 0.9, 0.11, 1, 0.02), new THREE.ConeGeometry(0.1, 0.09, 4).rotateY(Math.PI / 4).translate(0, 0.49, 0)].map((g) => g.toNonIndexed()))!, wood, posts),
         instanced(new THREE.BoxGeometry(0.05, 0.1, 1), wood, rails),
         instanced(benchGeo, wood, benchItems),
         instanced(benchLegGeo, metal, benchItems),

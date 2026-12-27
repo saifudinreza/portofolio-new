@@ -7,6 +7,8 @@ import { useStore, type Spot } from '../store';
 import { experience } from '../data/profile';
 import { experienceArea, palette } from './layout';
 import { BODY_FONT, DISPLAY_FONT, GroundText, Sensor, Signboard } from './common';
+import { Merged } from './Merged';
+import { moves } from './StillWorld';
 import { woodMap } from './textures';
 import { reducedMotion } from '../ui/device';
 
@@ -27,24 +29,26 @@ function Briefcase({ still }: { still: boolean }) {
     g.rotation.y = clock.elapsedTime * 0.5;
   });
   return (
-    <group ref={group} position={[0, 1.55, 0]} rotation={[0, 0.6, 0]}>
-      <RoundedBox args={[1.5, 1, 0.42]} radius={0.08} smoothness={3} castShadow>
-        <meshStandardMaterial color="#7A4B2E" roughness={0.6} />
-      </RoundedBox>
-      <mesh position={[0, 0.5, 0]} rotation={[0, 0, 0]} castShadow>
-        <torusGeometry args={[0.2, 0.04, 8, 16, Math.PI]} />
-        <meshStandardMaterial color="#3B2518" roughness={0.6} />
-      </mesh>
-      {[-0.45, 0.45].map((x) => (
-        <mesh key={x} position={[x, 0.18, 0.22]}>
-          <boxGeometry args={[0.14, 0.12, 0.04]} />
-          <meshStandardMaterial color={palette.yellow} metalness={0.5} roughness={0.35} />
+    <group ref={group} position={[0, 1.55, 0]} rotation={[0, 0.6, 0]} userData={moves}>
+      <Merged>
+        <RoundedBox args={[1.5, 1, 0.42]} radius={0.08} smoothness={3} castShadow>
+          <meshStandardMaterial color="#7A4B2E" roughness={0.6} />
+        </RoundedBox>
+        <mesh position={[0, 0.5, 0]} rotation={[0, 0, 0]} castShadow>
+          <torusGeometry args={[0.2, 0.04, 8, 16, Math.PI]} />
+          <meshStandardMaterial color="#3B2518" roughness={0.6} />
         </mesh>
-      ))}
-      <mesh position={[0, 0.02, 0.215]}>
-        <boxGeometry args={[1.5, 0.03, 0.01]} />
-        <meshStandardMaterial color="#3B2518" />
-      </mesh>
+        {[-0.45, 0.45].map((x) => (
+          <mesh key={x} position={[x, 0.18, 0.22]}>
+            <boxGeometry args={[0.14, 0.12, 0.04]} />
+            <meshStandardMaterial color={palette.yellow} metalness={0.5} roughness={0.35} />
+          </mesh>
+        ))}
+        <mesh position={[0, 0.02, 0.215]}>
+          <boxGeometry args={[1.5, 0.03, 0.01]} />
+          <meshStandardMaterial color="#3B2518" />
+        </mesh>
+      </Merged>
     </group>
   );
 }

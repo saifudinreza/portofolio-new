@@ -9,6 +9,7 @@ import { BODY_FONT, DISPLAY_FONT, GroundText, Sensor, Signboard } from './common
 import { ProjectProp } from './Props';
 import { WarehouseBuilding } from './WarehouseBuilding';
 import { ProjectBoard } from './ProjectBoard';
+import { Merged } from './Merged';
 import { Optional } from './rig';
 import { woodMap } from './textures';
 
@@ -175,17 +176,19 @@ export function ContactArea() {
         <RigidBody type="fixed" colliders={false} userData={{ material: 'metal' }}>
           <CuboidCollider args={[0.32, 0.8, 0.46]} position={[0, 0.8, 0]} />
         </RigidBody>
-        <RoundedBox args={[0.14, 1.2, 0.14]} radius={0.03} smoothness={2} position={[0, 0.6, 0]} castShadow><meshStandardMaterial color={palette.woodDark} map={woodMap()} /></RoundedBox>
-        <RoundedBox args={[0.62, 0.34, 0.92]} radius={0.05} smoothness={2} position={[0, 1.3, 0]} castShadow><meshStandardMaterial color={palette.coral} roughness={0.45} metalness={0.2} /></RoundedBox>
-        <mesh position={[0, 1.47, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
-          <cylinderGeometry args={[0.31, 0.31, 0.92, 20, 1, false, -Math.PI / 2, Math.PI]} />
-          <meshStandardMaterial color={palette.coral} roughness={0.45} metalness={0.2} />
-        </mesh>
-        <mesh position={[0, 1.4, 0.465]}><circleGeometry args={[0.22, 20]} /><meshStandardMaterial color="#D9593F" /></mesh>
-        <group position={[0.34, 1.4, 0.2]}>
-          <RoundedBox args={[0.04, 0.46, 0.05]} radius={0.015} smoothness={2} position={[0, 0.2, 0]}><meshStandardMaterial color={palette.dark} /></RoundedBox>
-          <RoundedBox args={[0.04, 0.14, 0.22]} radius={0.02} smoothness={2} position={[0, 0.37, 0.1]}><meshStandardMaterial color={palette.yellow} /></RoundedBox>
-        </group>
+        <Merged>
+          <RoundedBox args={[0.14, 1.2, 0.14]} radius={0.03} smoothness={2} position={[0, 0.6, 0]} castShadow><meshStandardMaterial color={palette.woodDark} map={woodMap()} /></RoundedBox>
+          <RoundedBox args={[0.62, 0.34, 0.92]} radius={0.05} smoothness={2} position={[0, 1.3, 0]} castShadow><meshStandardMaterial color={palette.coral} roughness={0.45} metalness={0.2} /></RoundedBox>
+          <mesh position={[0, 1.47, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
+            <cylinderGeometry args={[0.31, 0.31, 0.92, 20, 1, false, -Math.PI / 2, Math.PI]} />
+            <meshStandardMaterial color={palette.coral} roughness={0.45} metalness={0.2} />
+          </mesh>
+          <mesh position={[0, 1.4, 0.465]}><circleGeometry args={[0.22, 20]} /><meshStandardMaterial color="#D9593F" /></mesh>
+          <group position={[0.34, 1.4, 0.2]}>
+            <RoundedBox args={[0.04, 0.46, 0.05]} radius={0.015} smoothness={2} position={[0, 0.2, 0]}><meshStandardMaterial color={palette.dark} /></RoundedBox>
+            <RoundedBox args={[0.04, 0.14, 0.22]} radius={0.02} smoothness={2} position={[0, 0.37, 0.1]}><meshStandardMaterial color={palette.yellow} /></RoundedBox>
+          </group>
+        </Merged>
       </group>
       {contactItems.map((_, i) => <ContactSpot key={i} index={i} />)}
     </group>

@@ -7,6 +7,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { OLD_WORLD_SIZE, WORLD_SIZE, scaled, distanceToSegment, isClear, palette, pond, pondDistance, rng, roadSegments, trails } from './layout';
 import { carState } from './carState';
+import { moves } from './StillWorld';
 import { windUniforms } from './wind';
 import { trackLamp } from './dayCycle';
 import { woodMap } from './textures';
@@ -290,6 +291,7 @@ function useCritters() {
       const right = new THREE.Mesh(wingGeo, material);
       right.scale.x = -1;
       group.add(left, right);
+      for (const o of [group, left, right]) Object.assign(o.userData, moves);
       let hx = 0;
       let hz = 0;
       for (let guard = 0; guard < 400; guard++) {

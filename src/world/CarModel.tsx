@@ -177,7 +177,8 @@ function useMergeStatic(root: MutableRefObject<THREE.Group | null>) {
     group.updateWorldMatrix(true, true);
     const toLocal = group.matrixWorld.clone().invert();
     const byMaterial = new Map<THREE.Material, THREE.BufferGeometry[]>();
-    const originals: THREE.Mesh[] = [];
+    // taken out of the scene afterwards: hidden, they would still be updated and visited on every frame
+    const originals = [...group.children];
     group.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh || Array.isArray(mesh.material)) return;
@@ -188,9 +189,8 @@ function useMergeStatic(root: MutableRefObject<THREE.Group | null>) {
       const list = byMaterial.get(mesh.material) ?? [];
       list.push(g);
       byMaterial.set(mesh.material, list);
-      originals.push(mesh);
     });
-    for (const m of originals) m.visible = false;
+    group.remove(...originals);
     const merged: THREE.Mesh[] = [];
     for (const [material, parts] of byMaterial) {
       const mesh = new THREE.Mesh(mergeGeometries(parts)!, material);
@@ -204,7 +204,7 @@ function useMergeStatic(root: MutableRefObject<THREE.Group | null>) {
         group.remove(m);
         m.geometry.dispose();
       }
-      for (const m of originals) m.visible = true;
+      group.add(...originals);
     };
   }, [root]);
 }

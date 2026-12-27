@@ -9,6 +9,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import { RIVER_BANK, RIVER_HALF_WIDTH, WORLD_SIZE, aboutArea, contactPads, experienceArea, distanceToSegment, isClear, palette, pondDistance, projectPadPositions, riverDistance, rng, roadSegments, scaled, trails, warehouse, zones } from './layout';
 import { projects } from '../data/profile';
 import { carState } from './carState';
+import { moves } from './StillWorld';
 import { useStore, type Tier } from '../store';
 import { DISPLAY_FONT } from './common';
 import { mossyStoneMaterial, rockGeometry } from './stone';
@@ -471,6 +472,7 @@ function Markers() {
         s.scale.set(2.6, 1.6, 1);
         s.position.set(m.x, m.y, m.z);
         s.visible = false;
+        Object.assign(s.userData, moves);
         return s;
       }),
     [],

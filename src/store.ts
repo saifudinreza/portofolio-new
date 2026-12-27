@@ -64,8 +64,8 @@ function saveAudioPrefs(prefs: AudioPrefs) {
 /**
  * Graphics. `quality` is what the player picked; `tier` is what the scene actually renders at. With "auto" the
  * tier starts from a device guess and a performance monitor moves it up or down.
- *   low:    DPR ≤ 1, no shadows, no reflections or post-processing, 45% grass
- *   medium: DPR ≤ 1.25, shadows, reflections, no post-processing, 75% grass
+ *   low:    DPR ≤ 1, no shadows, no reflections or post-processing, thinner grass
+ *   medium: DPR ≤ 1.25, shadows, reflections, no post-processing, slightly thinner grass
  *   high:   DPR ≤ 1.75, shadows, reflections, post-processing (bloom, grade, SMAA, adaptive AO), full grass
  */
 export type Tier = 'low' | 'medium' | 'high';

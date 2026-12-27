@@ -148,6 +148,13 @@ _Add reproducible bugs, blockers, and relevant browser/device details here._
 
 ## Development Log
 
+### 2026-12-27 (rumput, pohon, sungai, dan kolam lebih alami)
+
+- Rumput: helai ramping melengkung (7 per rumpun, dulu 5 helai lebar). Pohon: daun kecil berurat, inti tajuk bertekstur daun, sakura berbunga lima kelopak, pinus berdahan lapis, akar dan kulit kayu baru.
+- Sungai dan kolam: air bening di tepi dan makin pekat di tengah, dasar kerikil, kaustik, riak dari normal map, buih di tepi dan di belakang batu. Koi baru (12 ekor, bersisik dan bersirip), teratai, dan daun cattail. Tekstur dan shader bersama ada di `waterTextures.ts`.
+- Beban High di Home: 576 lalu 584 draw call, 1.471k lalu 1.584k segitiga. Waktu render Low setara kode lama dalam batas derau (GPU AMD terintegrasi, mesin sedang sibuk); HP asli belum diuji.
+- Ditemukan, belum diperbaiki: normal nol (bisa menjadi piksel NaN, lihat #73) di geometri lama milik Decor, Zones, dan Car. Geometri yang baru bersih.
+
 ### 2026-12-27 (model 3D beranimasi, cahaya, perangkat ringan)
 
 - Orang diganti model GLB beranimasi (Quaternius, CC0): 1 mesh per orang, dulu sekitar 10. Baru: rusa dan rubah yang merumput, berjalan, dan lari dari mobil.

@@ -24,7 +24,7 @@ export function texture(key: string, make: () => HTMLCanvasElement, { srgb = tru
 }
 
 /** Tileable value noise in 0..1, summed over a few octaves. */
-function noiseField(size: number, seed: number, octaves = 4) {
+export function noiseField(size: number, seed: number, octaves = 4) {
   const r = rng(seed);
   const out = new Float32Array(size * size);
   let amp = 1;
@@ -56,7 +56,7 @@ function noiseField(size: number, seed: number, octaves = 4) {
 }
 
 /** Tangent-space normal map from a height field (tileable, since the field wraps). */
-function normalCanvas(height: Float32Array, size: number, strength: number) {
+export function normalCanvas(height: Float32Array, size: number, strength: number) {
   return draw([size, size], (g) => {
     const img = g.createImageData(size, size);
     const h = (x: number, y: number) => height[((y + size) % size) * size + ((x + size) % size)];

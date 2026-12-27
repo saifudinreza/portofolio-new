@@ -92,6 +92,18 @@ export function poolBedHeight(x: number, z: number) {
 /** The lighthouse on the south-west coast (built in Scenery.tsx). */
 export const lighthouse = { x: -62, z: 56 };
 
+/** Places to come across between the main areas (built in Landmarks.tsx); `r` keeps trees and grass off them. */
+export const landmarks = {
+  windmill: { x: 24, z: -50, yaw: 0.45, r: 4.6 },
+  garden: { x: -34, z: 4, yaw: 0, r: 6.4 },
+  pendopo: { x: 54, z: 27, yaw: 0, r: 6.4 },
+  stall: { x: 7, z: 43, yaw: 0.1, r: 6.2 },
+  camp: { x: 40, z: 52, yaw: 0, r: 5 },
+  balloon: { x: -50, z: -33, yaw: 0.3, r: 4.4 },
+};
+/** Stone flower planters round the home plaza. */
+export const plazaPlanters: [number, number][] = [[5.4, -6.0], [-5.4, -6.0], [5.6, 8.6], [8.4, 4.6]];
+
 /**
  * Hidden places off the main roads. The two at the ends of the new roads get a cairn with a flag; the lighthouse is
  * the third. Driving within `radius` metres discovers one, and finding all of them is the "World traveler" achievement.
@@ -196,6 +208,8 @@ const keepClear: [number, number, number][] = [
   [-8, 10, 5], // ramp
   [9, 16, 5], // cones
   [waterfallZone.x - 2, waterfallZone.z, 17], // the edge waterfall, its pool, its lookout and the way in
+  [lighthouse.x - 2, lighthouse.z, 5.6], // the tower and the keeper's cottage
+  ...Object.values(landmarks).map((p): [number, number, number] => [p.x, p.z, p.r]),
   ...secretPlaces.filter((p) => p.cairn).map((p): [number, number, number] => [p.x, p.z, 5]), // the cairns
 ];
 

@@ -19,6 +19,7 @@ An interactive portfolio where you drive a little jeep around an island to explo
 - **Skills (the warehouse)**: a stack of knockable crates labelled with my stack, a nod to my day job as a warehouse operator.
 - **About**: education, certifications and work experience.
 - **Contact**: GitHub, LinkedIn and email pads.
+- **Along the way**: a windmill whose sails turn with the wind, a kitchen garden with a scarecrow and a well, a Javanese *pendopo* with a gong, a coffee stall under festoon lights, a campsite with a fire, a tethered hot-air balloon, and a lighthouse that sweeps its beams at night.
 - **River and bridge**: a river winds from the north shore past Home and out to the east, spilling off the cliffs as a waterfall at both ends. A wooden bridge carries the Projects road over it; anywhere else you can wade across (slowly, with a splash).
 - A jump ramp and a cone slalom, just for fun.
 - **Time of day**: Day (the default look), Dusk, Night or an automatic 10-minute cycle, picked in the menu. Sun, sky, fog, ambient light, lamps and the jeep's headlights follow it, and the birds go quiet after dark. **Weather** (Clear, Rain or an occasional automatic shower) greys the light, pulls the fog in, adds wind-blown streaks (Medium and High only, fewer with reduced motion) and a soft rain hiss. No lightning.
@@ -123,6 +124,15 @@ src/
     textures.ts          procedural canvas textures (sand, roads, wood, tyre tread)
     Letters.tsx          knockable 3D letters
     Zones.tsx            projects, warehouse, about and contact areas
+    Monuments.tsx        project monuments, the grand statue, lanterns and hedges round the courtyard
+    AboutMonument.tsx    the domed hall in the About area
+    WarehouseBuilding.tsx  corrugated shed, racking, forklift and yard
+    Lighthouse.tsx       lighthouse, keeper's cottage and night beams
+    Landmarks.tsx        windmill, garden, pendopo, coffee stall, campsite, balloon, plaza planters
+    surfaces.ts          the shared materials (stone, plaster, tiles, wood, bronze, cloth) and `Pile`, which merges parts per material
+    surfaceTextures.ts   colour and normal maps for those materials
+    builders.ts          windows, lantern posts, crates, barrels, fences, urns, hedges, statues
+    Built.tsx            draws a finished pile, plus planted shrubs
     Pond.tsx             koi pond: water, koi, lily pads, reeds, splashes
     Npc.tsx              people walking the roads: routes, dodging, sitting, knock-downs and getting up
     rig.tsx              animated GLB models: recoloured copies, cross-faded clips

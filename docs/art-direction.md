@@ -30,8 +30,9 @@ Vegetation hues (grass, trees, bushes) live in their own shaders and `foliage.ts
 ## Materials
 
 - Flat or soft-gradient colours with `roughness` 0.8 to 1. No glossy plastic, no photographic textures.
-- Textures are drawn in code (`textures.ts`, `decorTextures.ts`, `foliageTextures.ts`); keep them low-frequency and tinted by the material colour. Leaves, bark, gravel and water ripples may carry finer detail.
+- Textures are drawn in code (`textures.ts`, `decorTextures.ts`, `foliageTextures.ts`, `surfaceTextures.ts`); keep them low-frequency and tinted by the material colour. Leaves, bark, gravel and water ripples may carry finer detail.
 - Shapes are rounded or bevelled (`RoundedBoxGeometry`), low poly with smooth normals. Small props are instanced.
+- Buildings, monuments and props are put together with `Pile` from the named materials in `surfaces.ts`: one merged mesh per material and place. Use those names before adding a material. High adds a lot of contrast, so pick lighter, softer colours than you want to see.
 - Anything that glows (lamps, lighthouse, headlights) uses an emissive material registered with `trackLamp` / `trackHeadlight` so it brightens at night.
 - People and animals are animated low-poly GLB models (`public/models/`, loaded through `rig.tsx`): one mesh each, vertex colours, no textures. Recolour them through their slots rather than adding materials.
 - Shadows come from the sun only (Low has soft blobs instead); the solid core of a tree casts the canopy's shadow (the leaf cards do not).

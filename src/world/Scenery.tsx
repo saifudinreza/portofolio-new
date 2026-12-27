@@ -1,13 +1,13 @@
 import { useMemo } from 'react';
-import { CuboidCollider, CylinderCollider, RigidBody } from '@react-three/rapier';
+import { CuboidCollider, RigidBody } from '@react-three/rapier';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { WORLD_SIZE, lighthouse, scaled, distanceToSegment, isClear, pondDistance, rng, trails } from './layout';
-import { trackLamp } from './dayCycle';
+import { WORLD_SIZE, scaled, distanceToSegment, isClear, pondDistance, rng, trails } from './layout';
 import { fallenLeafMap } from './decorTextures';
 import { woodMap } from './textures';
 import { useStore } from '../store';
+import { Lighthouse } from './Lighthouse';
 
 // Extra scenery so no corner of the island is empty: tree stumps and logs, crate stacks, leaves lying in the
 // meadows, and a lighthouse on the south-west coast that can be seen from across the island. Everything is
@@ -19,9 +19,6 @@ const up = new THREE.Vector3(0, 1, 0);
 /** Open meadow: clear of roads, areas, pads, the pond, the river and footpaths. */
 const open = (x: number, z: number, margin = 3.2) =>
   Math.abs(x) < HALF - 3 && Math.abs(z) < HALF - 3 && isClear(x, z, margin) && pondDistance(x, z) > 1.8 && trails.every((t) => distanceToSegment(x, z, t) > 1.8);
-
-/** Lighthouse position, out on the south-west coast of the enlarged island; clear of the river, roads and every zone. */
-const LIGHTHOUSE = lighthouse;
 
 const mat = (x: number, y: number, z: number, yaw: number, s: number | THREE.Vector3 = 1) =>
   new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromAxisAngle(up, yaw), typeof s === 'number' ? new THREE.Vector3(s, s, s) : s);
@@ -137,44 +134,9 @@ function useScenery() {
   }, []);
 }
 
-/** White tower with three red bands, a gallery, a glowing lantern room and a red cap. */
-function useLighthouse() {
-  return useMemo(() => {
-    const white = new THREE.Color('#F4ECDD');
-    const red = new THREE.Color('#D9483B');
-    const tint = (g: THREE.BufferGeometry, c: THREE.Color) => {
-      const n = g.getAttribute('position').count;
-      g.setAttribute('color', new THREE.Float32BufferAttribute(Array.from({ length: n }, () => [c.r, c.g, c.b]).flat(), 3));
-      return g.toNonIndexed();
-    };
-    // tapered tower in five stacked segments, alternating white and red
-    const parts: THREE.BufferGeometry[] = [];
-    const base = 1.5;
-    const top = 0.95;
-    const height = 8;
-    const segs = 5;
-    for (let i = 0; i < segs; i++) {
-      const r0 = base + ((top - base) * i) / segs;
-      const r1 = base + ((top - base) * (i + 1)) / segs;
-      const h = height / segs;
-      parts.push(tint(new THREE.CylinderGeometry(r1, r0, h, 14, 1, true).translate(0, i * h + h / 2, 0), i % 2 ? red : white));
-    }
-    parts.push(tint(new THREE.CylinderGeometry(base + 0.25, base + 0.35, 0.5, 14).translate(0, 0.25, 0), new THREE.Color('#9C8F7B')));
-    parts.push(tint(new THREE.CylinderGeometry(1.35, 1.1, 0.25, 14).translate(0, height + 0.12, 0), new THREE.Color('#40444C')));
-    parts.push(tint(new THREE.CylinderGeometry(0.1, 0.1, 0.6, 6).translate(1.2, height + 0.55, 0), new THREE.Color('#40444C')));
-    parts.push(tint(new THREE.ConeGeometry(1.05, 0.9, 14).translate(0, height + 1.95, 0), red));
-    const body = mergeGeometries(parts)!;
-    const lantern = new THREE.CylinderGeometry(0.72, 0.72, 1.1, 12).translate(0, height + 0.8, 0);
-    const bodyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: THREE.DoubleSide });
-    const glow = trackLamp(new THREE.MeshStandardMaterial({ color: '#FFF1C9', emissive: '#FFC26B', emissiveIntensity: 2.4, roughness: 0.3 }));
-    return { body, lantern, bodyMat, glow };
-  }, []);
-}
-
 export function Scenery() {
   const tier = useStore((s) => s.tier);
   const { meshes, crateBoxes } = useScenery();
-  const lh = useLighthouse();
   return (
     <group>
       {/* the leaves are a detail only worth drawing above Low */}
@@ -184,13 +146,7 @@ export function Scenery() {
           <CuboidCollider key={i} args={[c.s / 2, c.s / 2, c.s / 2]} position={[c.x, c.y, c.z]} rotation={[0, c.yaw, 0]} />
         ))}
       </RigidBody>
-      <group position={[LIGHTHOUSE.x, 0, LIGHTHOUSE.z]}>
-        <mesh geometry={lh.body} material={lh.bodyMat} castShadow receiveShadow />
-        <mesh geometry={lh.lantern} material={lh.glow} />
-        <RigidBody type="fixed" colliders={false} userData={{ material: 'stone' }}>
-          <CylinderCollider args={[4.5, 1.45]} position={[0, 4.5, 0]} />
-        </RigidBody>
-      </group>
+      <Lighthouse />
     </group>
   );
 }

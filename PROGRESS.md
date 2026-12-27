@@ -148,6 +148,14 @@ _Add reproducible bugs, blockers, and relevant browser/device details here._
 
 ## Development Log
 
+### 2026-12-27 (bangunan, monumen, dan dekorasi baru)
+
+- Dibangun ulang: gedung About, gudang, mercusuar, enam monumen proyek, dan patung The Builder. Material baru bertekstur dan ber-normal map (batu, plester, genteng, papan, seng, perunggu, jerami, kain) ada di `surfaces.ts`.
+- Dekorasi baru di `Landmarks.tsx`: kincir angin, kebun, pendopo dengan gong, warung kopi, area kemah, balon udara, dan pot bunga di plaza. Semua diperiksa jaraknya dari jalan, jalur pejalan, gerbang sirkuit, sungai, dan gem.
+- Diperhalus: lentera batu, papan arah, drum, lampu taman, bangku, dan tiang pagar.
+- Beban Low (lama lalu baru): Home 405 lalu 444 draw call dan 759k lalu 831k segitiga; menghadap warung 433 lalu 537 draw call dan 796k lalu 950k segitiga. Waktu render naik-turun dalam batas derau karena mesin uji kehabisan RAM; HP asli belum diuji.
+- Normal nol di tong Decor hilang bersama geometri lamanya. Yang tersisa: Zones dan Car (`ExtrudeGeometry`), lihat #73.
+
 ### 2026-12-27 (rumput, pohon, sungai, dan kolam lebih alami)
 
 - Rumput: helai ramping melengkung (7 per rumpun, dulu 5 helai lebar). Pohon: daun kecil berurat, inti tajuk bertekstur daun, sakura berbunga lima kelopak, pinus berdahan lapis, akar dan kulit kayu baru.

@@ -9,12 +9,17 @@ import { actors, type Actor } from './actors';
 import { splash } from '../ui/sound';
 import { mossyStoneMaterial, rockGeometry } from './stone';
 import { shareUniforms, waterLight, waterLightGlsl } from './waterLight';
+import { causticGlsl, causticMap, pebbleMap, waterMaps, waterSurfaceGlsl } from './waterTextures';
 import { useStore, type Tier } from '../store';
 
 const HALF = WORLD_SIZE / 2;
 const H = RIVER_HALF_WIDTH;
 const MAX_DROPS = 70;
 const FLOW_SPEED = 0.9; // m/s, visual only
+/** Metres from the centreline where the water's surface meets the sloping bank. */
+const SHORE = H + 0.42;
+/** Stones standing in the stream, on top of the solid boulders along the banks. */
+const STREAM_STONES = 26;
 const REED_CLUSTERS: Record<Tier, number> = { low: 54, medium: 95, high: 122 };
 /** Rocks sunk into the slope of the bank, and flowers on its upper half: how many to draw per tier. */
 const SLOPE_ROCKS: Record<Tier, number> = { low: 24, medium: 48, high: 80 };
@@ -32,12 +37,13 @@ const offset = (p: RiverPoint, across: number): [number, number] => [p.x - p.tz 
 
 /**
  * Strip along the river between two signed offsets, `cols` vertices across. Each vertex carries
- * aRiver = (across in metres, distance along the river) for the shaders; `color` optionally gives RGBA per column.
+ * aRiver = (across in metres, distance along the river) and aFlow = the downstream direction for the shaders; `color` optionally gives RGBA per column.
  * `y` is a height, or a function of the offset when the strip has to follow the sloping terrain.
  */
 function ribbon(from: number, to: number, y: number | ((across: number) => number), cols = 2, color?: (col: number) => [number, number, number, number]) {
   const pos: number[] = [];
   const river: number[] = [];
+  const flow: number[] = [];
   const colors: number[] = [];
   const index: number[] = [];
   onIsland.forEach((p, i) => {
@@ -46,6 +52,7 @@ function ribbon(from: number, to: number, y: number | ((across: number) => numbe
       const [x, z] = offset(p, across);
       pos.push(x, typeof y === 'number' ? y : y(across), z);
       river.push(across, p.s);
+      flow.push(p.tx, p.tz);
       if (color) colors.push(...color(c));
       if (i > 0 && c > 0) {
         const a = (i - 1) * cols + c - 1;
@@ -57,6 +64,7 @@ function ribbon(from: number, to: number, y: number | ((across: number) => numbe
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('aRiver', new THREE.Float32BufferAttribute(river, 2));
+  g.setAttribute('aFlow', new THREE.Float32BufferAttribute(flow, 2));
   if (color) g.setAttribute('color', new THREE.Float32BufferAttribute(colors, 4));
   // Winding depends on which way the offsets run; flip it where needed so every strip faces up (front side).
   const [i0, i1, i2] = index;
@@ -78,10 +86,13 @@ function ribbon(from: number, to: number, y: number | ((across: number) => numbe
 const waterVertex = /* glsl */ `
 #include <fog_pars_vertex>
 attribute vec2 aRiver;
+attribute vec2 aFlow;
 varying vec3 vWorld;
 varying vec2 vRiver;
+varying vec2 vFlow;
 void main() {
   vRiver = aRiver;
+  vFlow = aFlow;
   vec4 world = modelMatrix * vec4(position, 1.0);
   vWorld = world.xyz;
   vec4 mvPosition = viewMatrix * world;
@@ -93,50 +104,129 @@ void main() {
 const waterFragment = /* glsl */ `
 #include <fog_pars_fragment>
 uniform float uTime;
-uniform float uHalf;
 uniform vec3 uShallow;
 uniform vec3 uDeep;
 ${waterLightGlsl}
+${waterSurfaceGlsl}
 varying vec3 vWorld;
 varying vec2 vRiver;
-
-// Waves drift downstream: the pattern is laid out in river coordinates (across, along) and scrolls along.
-float waterHeight(vec2 r) {
-  float a = r.y - uTime * ${FLOW_SPEED.toFixed(2)};
-  return sin(a * 2.1 + r.x * 0.9) * 0.012
-    + sin(a * 3.7 - r.x * 1.7 + uTime * 0.6) * 0.007
-    + sin(a * 7.3 + r.x * 3.1) * 0.003;
-}
+varying vec2 vFlow;
 
 void main() {
-  vec2 r = vRiver;
-  float e = 0.03;
-  float h = waterHeight(r);
-  vec3 n = normalize(vec3(-(waterHeight(r + vec2(e, 0.0)) - h) / e, 1.0, -(waterHeight(r + vec2(0.0, e)) - h) / e));
+  vec2 r = vRiver; // across, along
+  float edge = abs(r.x) / ${SHORE.toFixed(2)}; // 1 where the surface meets the bank
+  float depth = 1.0 - smoothstep(0.1, 1.0, edge);
   vec3 v = normalize(cameraPosition - vWorld);
+  float dist = distance(cameraPosition, vWorld);
 
-  float edge = abs(r.x) / uHalf;
-  float depth = smoothstep(1.0, 0.2, edge);
-  float fresnel = 0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
-  vec3 sky = skyReflection(n, v);
-  vec3 glitter = sunGlitter(vWorld.xz, n, v, uTime, distance(cameraPosition, vWorld));
-  float spec = clamp(max(glitter.r, max(glitter.g, glitter.b)), 0.0, 1.0);
+  // two ripple layers carried downstream at different speeds, livelier mid-river than in the slack water by the banks
+  vec2 slope = rippleSlope(vec2(r.x, (r.y - uTime * ${FLOW_SPEED.toFixed(2)}) * 0.7) * 0.2, vec2(r.x + r.y * 0.2, r.y - uTime * ${(FLOW_SPEED * 0.6).toFixed(2)}) * 0.37);
+  vec2 fine = texture2D(uRippleMap, vec2(r.x, r.y - uTime * ${(FLOW_SPEED * 1.2).toFixed(2)}) * 0.9).xy - 0.5;
+  slope *= 0.32 + 0.3 * depth;
+  // from river axes to world axes
+  vec2 flow = normalize(vFlow + vec2(1e-5, 0.0));
+  vec2 acrossDir = vec2(-flow.y, flow.x);
+  vec2 tilt = acrossDir * slope.x + flow * slope.y;
+  vec3 n = normalize(vec3(tilt.x, 1.0, tilt.y));
+  vec2 sparkle = tilt + (acrossDir * fine.x + flow * fine.y) * 0.35;
+  vec3 glint = waterGlint(normalize(vec3(sparkle.x, 1.0, sparkle.y)), v, dist);
 
-  // current lines: thin streaks that slide downstream, fastest mid-river
-  float a = r.y - uTime * ${FLOW_SPEED.toFixed(2)} * (0.6 + 0.6 * depth);
-  float streak = smoothstep(0.93, 1.0, sin(a * 1.3 + sin(r.x * 2.3) * 1.5) * sin(r.x * 5.0 + a * 0.4));
-  // broken white foam along both banks
-  float foam = smoothstep(0.8, 1.0, edge) * (0.55 + 0.45 * sin(r.y * 6.0 - uTime * 3.0 + r.x * 4.0));
+  // clear at the edges, where the gravel shows through; the deeper the water the more of its own colour it has
+  float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
+  float body = mix(0.12, 0.78, depth);
+  float alpha = 1.0 - (1.0 - body) * (1.0 - fresnel);
+  vec3 water = mix(uShallow, uDeep, depth) * uAmbient * (1.0 + (slope.x + slope.y) * 1.3);
+  vec3 color = (water * body * (1.0 - fresnel) + waterReflection(n, v) * fresnel) / alpha;
 
-  vec3 color = mix(mix(uShallow, uDeep, depth) * uAmbient, sky, fresnel * 0.75) + glitter + streak * 0.12 * uAmbient;
-  color = mix(color, vec3(uAmbient), foam * 0.65);
-  float alpha = clamp(mix(0.55, 0.86, depth) + fresnel * 0.25 + spec + foam * 0.5 + streak * 0.1, 0.0, 1.0);
+  // foam: a broken line along both banks and a few loose rafts drifting mid-river
+  float patches = texture2D(uRippleMap, vec2(r.x * 0.05, (r.y - uTime * 0.5) * 0.024)).r;
+  float bank = smoothstep(0.86, 1.0, edge + slope.x * 0.25) * (0.45 + 0.7 * patches);
+  float raft = smoothstep(0.6, 0.78, patches) * 0.42 * depth;
+  float foam = foamLace(vec2(r.x, r.y - uTime * 0.45) * 0.6, clamp(max(bank, raft), 0.0, 1.0)) * 0.75;
+  color = mix(color, vec3(0.92, 0.95, 0.93) * uAmbient, foam) + glint;
+  alpha = max(alpha, foam);
+  alpha = clamp(alpha + max(glint.r, max(glint.g, glint.b)), 0.0, 1.0) * (1.0 - smoothstep(0.97, 1.03, edge));
+
   gl_FragColor = vec4(color, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
 }
 `;
+
+// ---------- wakes ----------
+
+const wakeVertex = /* glsl */ `
+#include <fog_pars_vertex>
+attribute vec3 aWake; // across and downstream in stone radii, seed
+varying vec3 vWake;
+void main() {
+  vWake = aWake;
+  vec4 mvPosition = modelViewMatrix * vec4(position, 1.0);
+  gl_Position = projectionMatrix * mvPosition;
+  #include <fog_vertex>
+}
+`;
+
+const wakeFragment = /* glsl */ `
+#include <fog_pars_fragment>
+uniform float uTime;
+uniform sampler2D uCaustics;
+uniform sampler2D uRippleMap;
+uniform float uAmbient;
+varying vec3 vWake;
+void main() {
+  vec2 p = vWake.xy;
+  float d = length(p);
+  // piled up against the upstream side, two arms opening downstream, broken water between them
+  float collar = (1.0 - smoothstep(0.0, 0.32, abs(d - 1.0))) * (0.55 + 0.45 * smoothstep(0.4, -0.8, p.y));
+  float down = clamp(p.y / 5.0, 0.0, 1.0);
+  float behind = smoothstep(0.0, 0.7, p.y);
+  float arm = (1.0 - smoothstep(0.0, 0.3 + down * 0.5, abs(abs(p.x) - (0.95 + p.y * 0.22)))) * behind;
+  float slick = (1.0 - smoothstep(0.3, 1.0, abs(p.x))) * behind * 0.7;
+  float amount = clamp(max(collar, max(arm, slick) * (1.0 - down) * (1.0 - down)), 0.0, 1.0);
+  vec2 uv = vec2(p.x, p.y - uTime * 1.6) * 0.27 + vWake.z;
+  uv += (texture2D(uRippleMap, uv * 0.7).xy - 0.5) * 0.35;
+  float net = max(texture2D(uCaustics, uv).r, texture2D(uCaustics, uv * 2.1).r * 0.85);
+  float foam = smoothstep(1.0 - amount, 1.7 - amount, net * 0.9 + amount * 0.45) * smoothstep(0.0, 0.15, amount);
+  gl_FragColor = vec4(vec3(0.93, 0.96, 0.94) * uAmbient, foam * 0.8);
+  #include <tonemapping_fragment>
+  #include <colorspace_fragment>
+  #include <fog_fragment>
+}
+`;
+
+/** A flat patch of foam around and downstream of every stone that breaks the surface, all in one mesh. */
+function wakeGeometry(stones: { x: number; z: number; r: number; p: RiverPoint }[]) {
+  const pos: number[] = [];
+  const wake: number[] = [];
+  const index: number[] = [];
+  stones.forEach(({ x, z, r, p }, i) => {
+    for (const [a, d] of [[-2.4, -1.5], [2.4, -1.5], [-2.4, 5], [2.4, 5]]) {
+      pos.push(x + (-p.tz * a + p.tx * d) * r, RIVER_WATER + 0.012, z + (p.tx * a + p.tz * d) * r);
+      wake.push(a, d, (i * 0.37) % 1);
+    }
+    index.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 1, i * 4 + 3, i * 4 + 2);
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('aWake', new THREE.Float32BufferAttribute(wake, 3));
+  g.setIndex(index);
+  return g;
+}
+
+function wakeMaterial(time: THREE.IUniform) {
+  const material = new THREE.ShaderMaterial({
+    vertexShader: wakeVertex,
+    fragmentShader: wakeFragment,
+    transparent: true,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    fog: true,
+    uniforms: THREE.UniformsUtils.clone(THREE.UniformsLib.fog),
+  });
+  return shareUniforms(material, { uTime: time, uAmbient: waterLight.uAmbient, ...waterMaps() });
+}
 
 function waterMaterial(time: THREE.IUniform) {
   const material = new THREE.ShaderMaterial({
@@ -148,29 +238,32 @@ function waterMaterial(time: THREE.IUniform) {
     uniforms: THREE.UniformsUtils.merge([
       THREE.UniformsLib.fog,
       {
-        uHalf: { value: H },
-        uShallow: { value: new THREE.Color('#72C6B9') },
-        uDeep: { value: new THREE.Color('#237482') },
+        uShallow: { value: new THREE.Color('#6FA98C') },
+        uDeep: { value: new THREE.Color('#1F6468') },
       },
     ]),
   });
-  return shareUniforms(material, { uTime: time, ...waterLight });
+  return shareUniforms(material, { uTime: time, ...waterLight, ...waterMaps() });
 }
 
-/** River bed: sand that darkens toward the middle, with caustics drifting downstream. */
+/** River bed: gravel, sandier towards the banks, wobbling a little under the moving water, with caustics on top. */
 function bedMaterial(time: THREE.IUniform) {
-  const material = new THREE.MeshStandardMaterial({ color: '#D9BE8A', roughness: 1 });
+  const material = new THREE.MeshStandardMaterial({ roughness: 1 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time;
+    shader.uniforms.uPebbles = { value: pebbleMap() };
+    shader.uniforms.uCaustics = { value: causticMap() };
     shader.vertexShader = 'attribute vec2 aRiver;\nvarying vec2 vRiver;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvRiver = aRiver;');
-    shader.fragmentShader = 'uniform float uTime;\nvarying vec2 vRiver;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = `uniform float uTime;\nuniform sampler2D uPebbles;\nuniform sampler2D uCaustics;\nvarying vec2 vRiver;\n${causticGlsl}` + shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
       float mid = smoothstep(${H.toFixed(2)}, 0.3, abs(vRiver.x));
-      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.46, 0.44), mid * 0.7);
-      vec2 q = vec2(vRiver.x * 2.4, (vRiver.y - uTime * ${(FLOW_SPEED * 0.8).toFixed(2)}) * 2.0);
-      float c = sin(q.x + uTime * 0.7 + sin(q.y * 1.3) * 1.5) + sin(q.y * 1.1 + sin(q.x * 1.7 - uTime * 0.5) * 1.5);
-      diffuseColor.rgb += pow(1.0 - min(abs(c), 1.0), 6.0) * 0.3 * (0.4 + 0.6 * mid);`,
+      // refraction: the bed swims a little, more where the water is deeper
+      vec2 swim = vec2(sin(vRiver.y * 2.3 - uTime * 1.9 + vRiver.x), sin(vRiver.x * 3.1 + vRiver.y * 1.3 - uTime * 1.4)) * 0.035 * mid;
+      vec3 gravel = texture2D(uPebbles, (vRiver + swim) / 2.4).rgb;
+      diffuseColor.rgb = mix(vec3(0.42, 0.31, 0.16), gravel, smoothstep(0.0, 0.35, mid + (gravel.g - 0.3) * 0.5));
+      diffuseColor.rgb *= mix(vec3(1.0), vec3(0.5, 0.66, 0.58), mid);
+      diffuseColor.rgb *= 1.0 + causticLight(vec2(vRiver.x, vRiver.y - uTime * ${(FLOW_SPEED * 0.25).toFixed(2)}) + swim, uTime) * (0.4 + 0.7 * mid);`,
     );
   };
   return material;
@@ -278,7 +371,7 @@ export function River() {
     const r = rng(91);
     const time = { value: 0 };
     // a little wider than the channel, so the water's edge always runs into the sloping bank
-    const water = new THREE.Mesh(ribbon(-H - 0.3, H + 0.3, RIVER_WATER), waterMaterial(time));
+    const water = new THREE.Mesh(ribbon(-SHORE - 0.15, SHORE + 0.15, RIVER_WATER), waterMaterial(time));
     water.renderOrder = 2;
     // the strips below follow the trench (a hair above it, so they never sink into the ground mesh)
     const onBed = (across: number) => riverBedHeight(Math.abs(across)) + 0.03;
@@ -286,7 +379,7 @@ export function River() {
     bed.receiveShadow = true;
 
     // Banks: wet dark sand at the water, dry sand, then fading into the ground with a ragged outer edge.
-    const wet = new THREE.Color('#BFA274');
+    const wet = new THREE.Color('#8E7650');
     const dry = new THREE.Color('#E9D5A6');
     const bankMaterial = new THREE.MeshStandardMaterial({ vertexColors: true, transparent: true, depthWrite: false, roughness: 1, polygonOffset: true, polygonOffsetFactor: -1 });
     const BANK_COLS = 9;
@@ -294,7 +387,8 @@ export function River() {
     const bankColor = (c: number): [number, number, number, number] => {
       const f = c / (BANK_COLS - 1);
       mixed.copy(wet).lerp(dry, THREE.MathUtils.smoothstep(f, 0, 0.45));
-      return [mixed.r, mixed.g, mixed.b, f < 0.7 ? 1 : 1 - (f - 0.7) / 0.3];
+      // the first column fades into the gravel of the bed
+      return [mixed.r, mixed.g, mixed.b, c === 0 ? 0 : f < 0.7 ? 1 : 1 - (f - 0.7) / 0.3];
     };
     // both banks in one mesh (and below, both waterfalls and both foam patches): one draw call each
     const bankGeometries = [1, -1].map((side) => {
@@ -341,19 +435,44 @@ export function River() {
       if (nearCrossing(x, z) || Math.max(Math.abs(x), Math.abs(z)) > HALF - 2 || boulders.some((b) => Math.hypot(b.x - x, b.z - z) < 3)) continue;
       boulders.push({ x, y: terrainHeight(x, z), z, s });
     }
-    const stone = mossyStoneMaterial();
-    const pebbleMesh = new THREE.InstancedMesh(rockGeometry(1, 1), stone, pebbles.length);
+    const stone = mossyStoneMaterial(0.6, RIVER_WATER);
+    const pebbleMesh = new THREE.InstancedMesh(rockGeometry(1, 1, true), stone, pebbles.length);
     pebbles.forEach((k, i) => {
       pebbleMesh.setMatrixAt(i, matrix.compose(v.set(k.x, terrainHeight(k.x, k.z) + k.s * 0.2, k.z), q.setFromEuler(e.set(0, r() * 6.3, 0)), sc.set(k.s * (1 + r() * 0.5), k.s * 0.55, k.s)));
       pebbleMesh.setColorAt(i, color.set(r() < 0.3 ? '#C9BBA2' : palette.rock).offsetHSL(0, 0, (r() - 0.5) * 0.14));
     });
     pebbleMesh.receiveShadow = true;
-    const boulderMesh = new THREE.InstancedMesh(rockGeometry(4), stone, boulders.length);
+    const boulderMesh = new THREE.InstancedMesh(rockGeometry(4, 3, true), stone, boulders.length);
     boulders.forEach((k, i) => {
       boulderMesh.setMatrixAt(i, matrix.compose(v.set(k.x, k.y + k.s * 0.35, k.z), q.setFromEuler(e.set((r() - 0.5) * 0.3, r() * 6.3, (r() - 0.5) * 0.3)), sc.set(k.s * 1.2, k.s * 0.8, k.s)));
       boulderMesh.setColorAt(i, color.set(palette.rock).offsetHSL(0, 0, (r() - 0.5) * 0.12));
     });
     boulderMesh.castShadow = boulderMesh.receiveShadow = true;
+
+    // Low, worn stones in the stream itself (not solid: a wheel rolls over them), and the foam each one stirs up.
+    // Own random numbers, so the reeds and flowers below stay where they were.
+    const sr = rng(417);
+    const stream: { x: number; z: number; s: number; p: RiverPoint }[] = [];
+    for (let guard = 0; stream.length < STREAM_STONES && guard < 2000; guard++) {
+      const p = onIsland[Math.floor(sr() * onIsland.length)];
+      const [x, z] = offset(p, (sr() * 2 - 1) * (H - 0.5));
+      if (nearCrossing(x, z) || Math.max(Math.abs(x), Math.abs(z)) > HALF - 3 || stream.some((k) => Math.hypot(k.x - x, k.z - z) < 2)) continue;
+      stream.push({ x, z, s: 0.3 + sr() * 0.22, p });
+    }
+    const streamMesh = new THREE.InstancedMesh(rockGeometry(6, 2, true), stone, stream.length);
+    stream.forEach((k, i) => {
+      // the top stands a hand above the water, whatever the depth
+      streamMesh.setMatrixAt(i, matrix.compose(v.set(k.x, RIVER_WATER + 0.1 - k.s * 0.62, k.z), q.setFromEuler(e.set((sr() - 0.5) * 0.3, sr() * 6.3, 0)), sc.set(k.s * (1 + sr() * 0.4), k.s * 0.7, k.s)));
+      streamMesh.setColorAt(i, color.set(sr() < 0.3 ? '#8F8B7C' : palette.rock).offsetHSL(0, 0, (sr() - 0.5) * 0.12));
+    });
+    streamMesh.receiveShadow = true;
+    const wakeSpots = stream.map((k) => ({ x: k.x, z: k.z, r: k.s * 0.95, p: k.p }));
+    for (const b of boulders) {
+      const p = onIsland.reduce((a, c) => (Math.hypot(c.x - b.x, c.z - b.z) < Math.hypot(a.x - b.x, a.z - b.z) ? c : a));
+      if (Math.hypot(p.x - b.x, p.z - b.z) < SHORE) wakeSpots.push({ x: b.x, z: b.z, r: b.s * 1.1, p });
+    }
+    const wakes = new THREE.Mesh(wakeGeometry(wakeSpots), wakeMaterial(time));
+    wakes.renderOrder = 3;
 
     // Reeds and tall grass in clumps along the water's edge; greens with some dry straw blades.
     const clumps: { x: number; y: number; z: number }[] = [];
@@ -392,7 +511,7 @@ export function River() {
       if (nearCrossing(x, z) || Math.max(Math.abs(x), Math.abs(z)) > HALF - 2) continue;
       slope.push({ x, y: terrainHeight(x, z), z, s: 0.22 + r() ** 1.5 * 0.34 });
     }
-    const slopeRockMesh = new THREE.InstancedMesh(rockGeometry(9), stone, slope.length);
+    const slopeRockMesh = new THREE.InstancedMesh(rockGeometry(9, 2, true), stone, slope.length);
     slope.forEach((k, i) => {
       // sunk about a third into the ground, tilted along the slope
       slopeRockMesh.setMatrixAt(i, matrix.compose(v.set(k.x, k.y + k.s * 0.18, k.z), q.setFromEuler(e.set((r() - 0.5) * 0.5, r() * 6.3, (r() - 0.5) * 0.5)), sc.set(k.s * (1 + r() * 0.5), k.s * 0.75, k.s)));
@@ -448,7 +567,7 @@ export function River() {
     for (let i = 0; i < MAX_DROPS; i++) dropMesh.setMatrixAt(i, hidden);
     const drops: (Drop | null)[] = Array(MAX_DROPS).fill(null);
 
-    return { time, water, bed, banks, pebbleMesh, boulders, boulderMesh, reedMesh, bladesPerClump, slopeRockMesh, stemMesh, bloomMesh, falls, foams, dropMesh, drops };
+    return { time, water, bed, banks, pebbleMesh, boulders, boulderMesh, streamMesh, wakes, reedMesh, bladesPerClump, slopeRockMesh, stemMesh, bloomMesh, falls, foams, dropMesh, drops };
   }, []);
 
   // Fewer reed clumps on lower tiers: the blades are ordered by clump, so draw a prefix.
@@ -463,7 +582,7 @@ export function River() {
   // free the GPU buffers when the river goes away
   useEffect(
     () => () => {
-      for (const m of [scene.water, scene.bed, scene.banks, scene.pebbleMesh, scene.boulderMesh, scene.reedMesh, scene.slopeRockMesh, scene.stemMesh, scene.bloomMesh, scene.falls, scene.foams]) m.geometry.dispose();
+      for (const m of [scene.water, scene.bed, scene.banks, scene.pebbleMesh, scene.boulderMesh, scene.streamMesh, scene.wakes, scene.reedMesh, scene.slopeRockMesh, scene.stemMesh, scene.bloomMesh, scene.falls, scene.foams]) m.geometry.dispose();
     },
     [scene],
   );
@@ -550,6 +669,8 @@ export function River() {
       <primitive object={scene.water} />
       <primitive object={scene.pebbleMesh} />
       <primitive object={scene.boulderMesh} />
+      <primitive object={scene.streamMesh} />
+      <primitive object={scene.wakes} />
       <primitive object={scene.reedMesh} />
       <primitive object={scene.slopeRockMesh} />
       <primitive object={scene.stemMesh} />

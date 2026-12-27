@@ -4,25 +4,28 @@ import * as THREE from 'three';
 import { WORLD_SIZE, scaled, distanceToSegment, isClear, meadowField, rng, roadSegments } from './layout';
 import { actors } from './actors';
 import { windUniforms } from './wind';
+import { waterLight } from './waterLight';
 import { useStore, type Tier } from '../store';
 
 const HALF = WORLD_SIZE / 2;
 const MAX_STAMPS = 12;
-// One instance is a tuft of five wide blades (15 triangles) instead of one thin blade (7): far more ground covered
-// for fewer triangles. Each blade has just two segments; the vertex shader still bends the tip with the wind.
-const BLADES_PER_TUFT = 5;
+// One instance is a tuft of seven slender, arching blades (21 triangles). Each blade has just two segments; the vertex
+// shader still bends the tip with the wind.
+const BLADES_PER_TUFT = 7;
 // Tuned for the old 96 m island; the bigger one gets about 1.6x as many (not 2.25x) because every tuft is drawn every frame.
-const TUFTS_FULL = scaled(28000, 0.5);
-const TUFTS_COARSE = scaled(8500, 0.5);
-const GRASS_DENSITY: Record<Tier, number> = { low: 0.4, medium: 0.75, high: 1 };
+const TUFTS_FULL = scaled(19500, 0.5);
+const TUFTS_COARSE = scaled(6200, 0.5);
+const GRASS_DENSITY: Record<Tier, number> = { low: 0.6, medium: 0.8, high: 1 };
+/** Blades drawn per tuft. On Low, more tufts of fewer blades cover the ground better than a few full ones. */
+const GRASS_BLADES: Record<Tier, number> = { low: 3, medium: 6, high: BLADES_PER_TUFT };
 /** Low also trims the blades a little: fewer grass pixels to shade, which is what low-end GPUs struggle with. */
-const GRASS_HEIGHT: Record<Tier, number> = { low: 0.62, medium: 0.9, high: 1 };
+const GRASS_HEIGHT: Record<Tier, number> = { low: 0.72, medium: 0.9, high: 1 };
 /** Fewer tufts on lower tiers: each one fans out wider instead, so the lawn still covers the ground. */
 const GRASS_SPREAD: Record<Tier, number> = { low: 1.5, medium: 1.2, high: 1 };
 /** Tufts are wider than they were, so the jittered grid below (one tuft per cell) leaves no bare patch between them. */
 const TUFT_SPREAD = 1.6;
 /** Spacing of the jittered grid the meadow is planted on, metres. */
-const CELL = 0.55;
+const CELL = 0.62;
 const TRAIL_SECONDS = 2.2;
 const TRAIL_SPACING = 0.9;
 const textClear: [number, number, number][] = [
@@ -33,34 +36,39 @@ const textClear: [number, number, number][] = [
 /**
  * A tuft: blades fanned out around the centre, each leaning outwards. Vertex position.xz holds the blade's offset
  * from the tuft centre (rotated by the instance yaw in the shader), position.y the 0..1 height along the blade.
- * aShape = (height factor, tint shift) per blade, so a tuft is never one flat colour or one height.
+ * aShape = (height factor, tint shift, side) per blade, so a tuft is never one flat colour or one height; side runs
+ * from -1 to 1 across the blade, for its rib and its rounded shading.
  */
 function tuftGeometry() {
   const r = rng(7);
   const pos: number[] = [];
   const shape: number[] = [];
+  const nor: number[] = [];
   const idx: number[] = [];
   for (let i = 0; i < BLADES_PER_TUFT; i++) {
-    const a = (i / BLADES_PER_TUFT) * Math.PI * 2 + (r() - 0.5) * 0.7;
-    const rho = (i === 0 ? 0.02 : 0.05 + r() * 0.09) * TUFT_SPREAD;
+    // every third direction in turn, so the first few blades alone already fan out all round
+    const a = (((i * 3) % BLADES_PER_TUFT) / BLADES_PER_TUFT) * Math.PI * 2 + (r() - 0.5) * 0.7;
+    const rho = (i === 0 ? 0.02 : 0.06 + r() * 0.13) * TUFT_SPREAD;
     const cx = Math.cos(a) * rho;
     const cz = Math.sin(a) * rho;
     const face = a + Math.PI / 2 + (r() - 0.5) * 0.9; // width axis, roughly across the outward direction
     const wx = Math.cos(face);
     const wz = Math.sin(face);
-    const width = (0.075 + r() * 0.035) * 1.15; // half-width at the root, metres
-    const hf = i === 0 ? 1.15 : 0.72 + r() * 0.38;
+    const width = 0.03 + r() * 0.018; // half-width at the widest point, metres
+    const hf = i === 0 ? 1.2 : 0.6 + r() * 0.55;
     const tint = (r() - 0.5) * 0.24;
-    const lean = 0.06 + r() * 0.1;
+    const lean = 0.07 + r() * 0.26;
     const lx = Math.cos(a) * lean;
     const lz = Math.sin(a) * lean;
     const base = pos.length / 3;
-    for (const [h, w] of [[0, 1], [0.5, 0.7], [1, 0]] as const) {
+    for (const [h, w] of [[0, 0.75], [0.5, 1], [1, 0]] as const) {
       const k = h * h; // lean grows towards the tip
       const rows = h === 1 ? [0] : [-1, 1];
       for (const side of rows) {
         pos.push(cx + wx * width * w * side + lx * k, h, cz + wz * width * w * side + lz * k);
-        shape.push(hf, tint);
+        shape.push(hf, tint, side);
+        // mostly up, so blades are lit like the ground, but tipped outwards and rounded across the blade
+        nor.push(Math.cos(a) * 0.35 * h + wx * side * 0.4, 1, Math.sin(a) * 0.35 * h + wz * side * 0.4);
       }
     }
     // rows: L0 R0 | L1 R1 | T
@@ -68,8 +76,8 @@ function tuftGeometry() {
   }
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute('aShape', new THREE.Float32BufferAttribute(shape, 2));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
+  g.setAttribute('aShape', new THREE.Float32BufferAttribute(shape, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setIndex(idx);
   return g;
 }
@@ -183,9 +191,10 @@ uniform float uWindStrength;
 uniform vec4 uStamps[${MAX_STAMPS}];
 attribute vec4 aBlade; // tuft root x, root z, yaw, height
 attribute float aTint;
-attribute vec2 aShape; // per blade: height factor, tint shift
+attribute vec3 aShape; // per blade: height factor, tint shift, side
 varying float vH;
 varying float vTint;
+varying float vSide;
 `;
 
 const vertexBody = /* glsl */ `
@@ -221,22 +230,36 @@ vec3 transformed = vec3(
 );
 vH = h;
 vTint = clamp(aTint + aShape.y, 0.0, 1.0);
+vSide = aShape.z;
+vNormal = normalize(normalMatrix * vec3(rot.x * normal.x - rot.y * normal.z + bend.x * h * 0.4, normal.y, rot.y * normal.x + rot.x * normal.z + bend.y * h * 0.4));
 `;
 
 const fragmentHead = /* glsl */ `
 varying float vH;
 varying float vTint;
+varying float vSide;
+uniform vec3 uSun;
+uniform vec3 uSunColor;
 `;
 
 // Dark, shaded roots to bright tips; each clump's tint picks between fresh green, deep green and dry straw.
 const fragmentColor = /* glsl */ `
-vec3 grassBase = mix(vec3(0.07, 0.19, 0.07), vec3(0.15, 0.24, 0.08), vTint);
-vec3 fresh = vec3(0.45, 0.7, 0.2);
-vec3 deep = vec3(0.25, 0.5, 0.16);
-vec3 straw = vec3(0.76, 0.68, 0.28);
+vec3 grassBase = mix(vec3(0.035, 0.1, 0.03), vec3(0.08, 0.13, 0.035), vTint);
+vec3 fresh = vec3(0.31, 0.5, 0.09);
+vec3 deep = vec3(0.13, 0.33, 0.07);
+vec3 straw = vec3(0.6, 0.52, 0.2);
 vec3 grassTip = vTint < 0.8 ? mix(deep, fresh, vTint / 0.8) : mix(fresh, straw, (vTint - 0.8) / 0.2);
 float t = smoothstep(0.0, 1.0, vH);
-vec4 diffuseColor = vec4(mix(grassBase, grassTip, t * t * (1.6 - 0.6 * t)), opacity);
+vec4 diffuseColor = vec4(mix(grassBase, grassTip, t * (1.35 - 0.35 * t)), opacity);
+// a paler rib down the middle, and tips that start to dry out
+diffuseColor.rgb *= 0.9 + 0.22 * (1.0 - smoothstep(0.0, 0.35, abs(vSide)));
+diffuseColor.rgb = mix(diffuseColor.rgb, straw, smoothstep(0.75, 1.0, vH) * 0.18);
+`;
+
+// Looking towards the sun, light shines through the upper half of the blades.
+const fragmentGlow = /* glsl */ `#include <emissivemap_fragment>
+float through = pow(max(dot(-normalize(vViewPosition), normalize((viewMatrix * vec4(uSun, 0.0)).xyz)), 0.0), 3.0);
+totalEmissiveRadiance += diffuseColor.rgb * uSunColor * through * vH * 0.6;
 `;
 
 export function Grass() {
@@ -254,6 +277,8 @@ export function Grass() {
       uHeight: { value: 1 },
       uSpread: { value: 1 },
       ...windUniforms,
+      uSun: waterLight.uSun,
+      uSunColor: waterLight.uSunColor,
       uStamps: { value: Array.from({ length: MAX_STAMPS }, () => new THREE.Vector4()) },
     };
     const material = new THREE.MeshStandardMaterial({ roughness: 0.9, side: THREE.DoubleSide });
@@ -262,6 +287,7 @@ export function Grass() {
       shader.vertexShader = vertexHead + shader.vertexShader.replace('#include <begin_vertex>', vertexBody);
       shader.fragmentShader = (fragmentHead + shader.fragmentShader)
         .replace('vec4 diffuseColor = vec4( diffuse, opacity );', fragmentColor)
+        .replace('#include <emissivemap_fragment>', fragmentGlow)
         // blades are lit like the ground on both faces, so ignore the back-face normal flip
         .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize( vNormal );\nnonPerturbedNormal = normal;');
     };
@@ -270,7 +296,10 @@ export function Grass() {
 
   // Blades were scattered one random tuft at a time, so drawing only the first N of a patch thins it evenly.
   useEffect(() => {
-    for (const p of patches) p.geometry.instanceCount = Math.round(p.count * GRASS_DENSITY[tier]);
+    for (const p of patches) {
+      p.geometry.instanceCount = Math.round(p.count * GRASS_DENSITY[tier]);
+      p.geometry.setDrawRange(0, GRASS_BLADES[tier] * 9); // three triangles a blade
+    }
     uniforms.uHeight.value = GRASS_HEIGHT[tier];
     uniforms.uSpread.value = GRASS_SPREAD[tier];
   }, [patches, tier, uniforms]);

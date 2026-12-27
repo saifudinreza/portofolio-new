@@ -8,12 +8,13 @@ import { palette, pond, pondDistance, rng } from './layout';
 import { actors, type Actor } from './actors';
 import { splash } from '../ui/sound';
 import { mossyStoneMaterial, rockGeometry } from './stone';
+import { causticGlsl, causticMap, pebbleMap, waterMaps, waterSurfaceGlsl } from './waterTextures';
 import { FOUNTAIN_KEEP, Fountain } from './Fountain';
 
 const MAX_RIPPLES = 12;
-const FISH_COUNT = 9;
+const FISH_COUNT = 12;
 const MAX_DROPS = 90;
-const LILY_COUNT = 7;
+const LILY_COUNT = 9;
 const REED_COUNT = 44;
 // Beach opening on the camera side (+z) so the rim doesn't hide the water and the car can drive in.
 const GAP_FROM = Math.PI / 2 - 0.6;
@@ -54,6 +55,7 @@ uniform vec4 uRipples[${MAX_RIPPLES}]; // x, z, start time, strength
 uniform vec3 uShallow;
 uniform vec3 uDeep;
 ${waterLightGlsl}
+${waterSurfaceGlsl}
 varying vec3 vWorld;
 varying vec2 vLocal;
 
@@ -86,17 +88,25 @@ void main() {
   vec3 v = normalize(cameraPosition - vWorld);
 
   float r = length(vLocal);
-  float depth = smoothstep(1.0, 0.25, r);
-  float fresnel = 0.08 + 0.92 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
-  vec3 sky = skyReflection(n, v);
-  vec3 glitter = sunGlitter(p, n, v, uTime, distance(cameraPosition, vWorld));
-  float spec = clamp(max(glitter.r, max(glitter.g, glitter.b)), 0.0, 1.0);
-  float crest = clamp(ripples(p) * 40.0, 0.0, 1.0);
-  float foam = smoothstep(0.9, 1.0, r) * (0.55 + 0.45 * sin(uTime * 1.5 + atan(vLocal.y, vLocal.x) * 9.0));
+  float dist = distance(cameraPosition, vWorld);
+  // small ripples wandering in two directions on top of the slow swell and the rings
+  vec2 slope = rippleSlope(p * 0.19 + vec2(uTime * 0.022, uTime * 0.014), p * 0.33 - vec2(uTime * 0.016, uTime * 0.027)) * 0.34;
+  n = normalize(n + vec3(slope.x, 0.0, slope.y));
+  vec2 fine = texture2D(uRippleMap, p * 0.8 + vec2(uTime * 0.05, -uTime * 0.04)).xy - 0.5;
+  vec3 glint = waterGlint(normalize(n + vec3(fine.x, 0.0, fine.y) * 0.3), v, dist);
 
-  vec3 color = mix(mix(uShallow, uDeep, depth) * uAmbient, sky, fresnel * 0.8) + glitter + crest * 0.35 * uAmbient;
-  color = mix(color, vec3(uAmbient), foam * 0.6);
-  float alpha = clamp(mix(0.35, 0.62, depth) + fresnel * 0.3 + spec + crest * 0.3 + foam * 0.5, 0.0, 1.0);
+  float depth = 1.0 - smoothstep(0.5, 1.04, r);
+  float fresnel = 0.05 + 0.95 * pow(1.0 - max(dot(n, v), 0.0), 4.0);
+  // clear water: the bed carries most of the colour, so the koi stay bright
+  float body = mix(0.06, 0.42, depth);
+  float alpha = 1.0 - (1.0 - body) * (1.0 - fresnel);
+  vec3 color = (mix(uShallow, uDeep, depth) * uAmbient * (1.0 + (slope.x + slope.y) * 1.2) * body * (1.0 - fresnel) + waterReflection(n, v) * fresnel) / alpha;
+
+  float crest = clamp(ripples(p) * 40.0, 0.0, 1.0);
+  color += crest * 0.12 * uAmbient;
+  float foam = foamLace(p * 0.75 + uTime * 0.01, smoothstep(0.98, 1.07, r + slope.x * 0.2) * 0.65) * 0.6;
+  color = mix(color, vec3(0.92, 0.95, 0.93) * uAmbient, foam) + glint;
+  alpha = clamp(max(alpha + crest * 0.08, foam) + max(glint.r, max(glint.g, glint.b)), 0.0, 1.0) * (1.0 - smoothstep(1.04, 1.085, r));
   gl_FragColor = vec4(color, alpha);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -116,49 +126,176 @@ function waterMaterial() {
       {
         uTime: { value: 0 },
         uRipples: { value: Array.from({ length: MAX_RIPPLES }, () => new THREE.Vector4()) },
-        uShallow: { value: new THREE.Color('#7FCBC0') },
-        uDeep: { value: new THREE.Color('#2F7F86') },
+        uShallow: { value: new THREE.Color('#7DAE8E') },
+        uDeep: { value: new THREE.Color('#1D5A50') },
       },
     ]),
   });
 }
 
-/** Sand with animated caustics, brightest in the middle where the water is deepest. */
+/** The water's edge dips down to the sand past the rocks, so on the beach it laps onto the shore instead of ending in mid-air. */
+function surfaceGeometry() {
+  const g = new THREE.RingGeometry(0, 1.09, 64, 20);
+  const p = g.getAttribute('position');
+  for (let i = 0; i < p.count; i++) p.setZ(i, -(pond.water - 0.02) * THREE.MathUtils.smoothstep(Math.hypot(p.getX(i), p.getY(i)), 0.92, 1.08));
+  return g;
+}
+
+/**
+ * The bed: gravel that looks a good half metre deep although the ground is flat. The texture is shifted along the line
+ * of sight as if it lay further down, and darkens towards the middle; caustics move over it.
+ */
 function sandMaterial(time: THREE.IUniform) {
-  const material = new THREE.MeshStandardMaterial({ color: '#D9BE8A', roughness: 1 });
+  const material = new THREE.MeshStandardMaterial({ roughness: 1 });
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uTime = time;
-    shader.vertexShader = 'varying vec3 vCaustic;\n' + shader.vertexShader.replace(
+    shader.uniforms.uPebbles = { value: pebbleMap() };
+    shader.uniforms.uCaustics = { value: causticMap() };
+    shader.vertexShader = 'varying vec4 vBed;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>',
-      '#include <begin_vertex>\nvCaustic = vec3((modelMatrix * vec4(transformed, 1.0)).xz, length(position.xy));',
+      '#include <begin_vertex>\nvBed = vec4((modelMatrix * vec4(transformed, 1.0)).xyz, length(position.xy) * 1.1);',
     );
-    shader.fragmentShader = 'uniform float uTime;\nvarying vec3 vCaustic;\n' + shader.fragmentShader.replace(
+    shader.fragmentShader = `uniform float uTime;\nuniform sampler2D uPebbles;\nuniform sampler2D uCaustics;\nvarying vec4 vBed;\n${causticGlsl}` + shader.fragmentShader.replace(
       '#include <color_fragment>',
       `#include <color_fragment>
-      vec2 q = vCaustic.xy * 2.2;
-      float c = sin(q.x + uTime * 0.9 + sin(q.y * 1.3 + uTime * 0.7) * 1.5) + sin(q.y * 1.1 - uTime * 0.8 + sin(q.x * 1.7 - uTime * 0.5) * 1.5);
-      diffuseColor.rgb += pow(1.0 - min(abs(c), 1.0), 6.0) * 0.35 * smoothstep(1.0, 0.6, vCaustic.z);`,
+      vec3 eye = normalize(cameraPosition - vBed.xyz);
+      float deep = 1.0 - smoothstep(0.55, 1.02, vBed.w);
+      vec2 q = vBed.xz - eye.xz / max(eye.y, 0.3) * deep * 0.55;
+      q += vec2(sin(q.y * 2.6 + uTime * 1.1), sin(q.x * 2.9 - uTime * 0.9)) * 0.018 * deep;
+      vec3 gravel = texture2D(uPebbles, q / 2.4).rgb;
+      vec3 bedColor = mix(vec3(0.62, 0.47, 0.25), gravel, smoothstep(0.02, 0.2, 1.02 - vBed.w + (gravel.g - 0.2) * 0.3));
+      bedColor *= mix(vec3(1.0), vec3(0.42, 0.6, 0.48), deep);
+      diffuseColor.rgb = bedColor * (1.0 + causticLight(q, uTime) * 0.8 * smoothstep(1.0, 0.7, vBed.w));`,
     );
   };
   return material;
 }
 
-// ---------- koi ----------
+// ---------- plants ----------
 
-function finGeometry(pts: number[]) {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
-  g.setAttribute('normal', new THREE.Float32BufferAttribute(pts.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));
-  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((pts.length / 3) * 2).fill(0), 2));
+/** A repeatable 0..1 number for index i, for looks that must not disturb the seeded layout. */
+const hash = (i: number) => {
+  const v = Math.sin(i * 127.1 + 11.7) * 43758.5453;
+  return v - Math.floor(v);
+};
+
+/** A notched lily pad: a slightly cupped disc with pale veins running out to a reddish, upturned rim. */
+function lilyPadGeometry() {
+  const spokes = 36;
+  // the hole in the middle is invisible, but without it the innermost triangles have no area, so no normal (see #73)
+  const g = new THREE.RingGeometry(0.02, 1, spokes, 4, 0.2, Math.PI * 2 - 0.4).rotateX(-Math.PI / 2);
+  const p = g.getAttribute('position');
+  const col: number[] = [];
+  for (let i = 0; i < p.count; i++) {
+    const spoke = i % (spokes + 1);
+    const d = Math.floor(i / (spokes + 1)) / 4;
+    const wave = Math.sin(spoke * 1.4) * 0.02;
+    const edge = 1 + wave * 1.5 * d;
+    p.setXYZ(i, p.getX(i) * edge, 0.07 * d ** 4 + wave * d * d, p.getZ(i) * edge);
+    const vein = spoke % 4 === 0 ? 1.35 : 0.88;
+    const v = d === 0 ? 1.4 : vein + (1 - vein) * d * 0.4;
+    if (d === 1) col.push(1.25, 0.72, 0.6);
+    else col.push(v, v, v * 0.9);
+  }
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.computeVertexNormals();
   return g;
 }
 
-/** Head points along +z. Fins are flat so the fish reads well from the top-down camera. */
+/** A lotus: three whorls of cupped petals, white at the base and pink at the tips, round a yellow heart. */
+function lotusGeometry() {
+  const parts: THREE.BufferGeometry[] = [];
+  const paint = (g: THREE.BufferGeometry, at: (y: number) => THREE.Color) => {
+    const p = g.getAttribute('position');
+    const col: number[] = [];
+    for (let i = 0; i < p.count; i++) col.push(...at(p.getY(i)).toArray());
+    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return g;
+  };
+  const base = new THREE.Color('#FFF3EE');
+  const tip = new THREE.Color('#EE7FA6');
+  for (const [count, len, open, turn] of [[8, 0.2, 1.05, 0], [7, 0.17, 0.65, 0.4], [5, 0.13, 0.28, 0.1]]) {
+    for (let k = 0; k < count; k++) {
+      const petal = new THREE.PlaneGeometry(1, 1, 2, 4).translate(0, 0.5, 0);
+      const p = petal.getAttribute('position');
+      paint(petal, (y) => new THREE.Color().lerpColors(base, tip, y ** 1.6));
+      for (let i = 0; i < p.count; i++) {
+        const y = p.getY(i);
+        const x = p.getX(i) * 2;
+        const half = 0.36 * len * Math.sin(Math.PI * Math.min(0.97, 0.12 + y * 0.86)) ** 0.8;
+        // cupped across, and curling back in towards the tip
+        p.setXYZ(i, x * half, y * len, x * x * half * 0.45 - Math.sin(y * Math.PI) * len * 0.16);
+      }
+      petal.computeVertexNormals();
+      parts.push(petal.rotateX(open).rotateY(turn + (k / count) * Math.PI * 2));
+    }
+  }
+  parts.push(paint(new THREE.SphereGeometry(0.032, 8, 6).scale(1, 0.8, 1).translate(0, 0.03, 0), () => new THREE.Color('#F2B533')));
+  return mergeGeometries(parts)!;
+}
+
+/** A cattail one unit tall: a thin stem with three long leaves arching away from it. */
+function reedGeometry() {
+  const parts: THREE.BufferGeometry[] = [new THREE.CylinderGeometry(0.01, 0.018, 1, 5).translate(0, 0.5, 0)];
+  for (const [yaw, tall, out] of [[0.3, 0.95, 0.2], [2.5, 0.78, 0.26], [4.4, 0.62, 0.3]]) {
+    const leaf = new THREE.PlaneGeometry(1, 1, 1, 5).translate(0, 0.5, 0);
+    const p = leaf.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i);
+      p.setXYZ(i, p.getX(i) * 0.05 * (1.03 - y ** 3), y * tall * (1 - 0.14 * y * y), 0.015 + out * y ** 2.4);
+    }
+    leaf.computeVertexNormals();
+    parts.push(leaf.rotateY(yaw));
+  }
+  return mergeGeometries(parts)!;
+}
+
+// ---------- koi ----------
+
+/** Marks what each vertex belongs to in its uv: x = 1 on fins, y = 1 on eyes, both 0 on the body. */
+function tagged(g: THREE.BufferGeometry, fin: number, eye: number) {
+  const n = g.getAttribute('position').count;
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(Array.from({ length: n * 2 }, (_, i) => (i % 2 ? eye : fin)), 2));
+  return g;
+}
+
+/** A thin fin as a fan of triangles from its root through a list of rim points. */
+function finGeometry(root: [number, number, number], rim: [number, number, number][]) {
+  const pts = rim.slice(1).flatMap((b, i) => [...root, ...rim[i], ...b]);
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pts, 3));
+  g.computeVertexNormals();
+  return tagged(g, 1, 0);
+}
+
+/** Half-width of the body from the nose (0) to the root of the tail (1), as a share of the widest point. */
+const KOI_PROFILE = [0, 0.52, 0.76, 0.92, 1, 0.99, 0.9, 0.74, 0.54, 0.34, 0.2];
+
+/** Head points along +z. The big fins lie flat, so the fish reads well from the top-down camera. */
 function koiGeometry() {
-  const body = new THREE.SphereGeometry(1, 16, 10).toNonIndexed().scale(0.07, 0.05, 0.22).translate(0, 0, 0.02);
-  const tail = finGeometry([0, 0.005, -0.17, -0.12, 0, -0.4, 0, 0, -0.32, 0, 0.005, -0.17, 0, 0, -0.32, 0.12, 0, -0.4]);
-  const fins = finGeometry([0.05, 0, 0.08, 0.15, -0.01, -0.01, 0.05, 0, -0.01, -0.05, 0, 0.08, -0.05, 0, -0.01, -0.15, -0.01, -0.01]);
-  return mergeGeometries([body, tail, fins])!;
+  const body = new THREE.SphereGeometry(1, 14, 18).rotateX(Math.PI / 2);
+  const p = body.getAttribute('position');
+  for (let i = 0; i < p.count; i++) {
+    const u = THREE.MathUtils.clamp((1 - p.getZ(i)) / 2, 0, 1);
+    const at = u * (KOI_PROFILE.length - 1);
+    const k = Math.min(Math.floor(at), KOI_PROFILE.length - 2);
+    const w = u > 0.999 ? 0 : KOI_PROFILE[k] + (KOI_PROFILE[k + 1] - KOI_PROFILE[k]) * (at - k);
+    const ring = Math.hypot(p.getX(i), p.getY(i)) || 1;
+    p.setXYZ(i, (p.getX(i) / ring) * w * 0.062, (p.getY(i) / ring) * w * 0.058, 0.23 - u * 0.44);
+  }
+  body.computeVertexNormals();
+  const parts = [tagged(body.toNonIndexed(), 0, 0)];
+  for (const s of [-1, 1]) {
+    // tail lobe, pectoral fin, pelvic fin, eye, whisker
+    parts.push(finGeometry([0, 0, -0.19], [[0, 0, -0.3], [s * 0.035, 0.004, -0.37], [s * 0.085, 0.008, -0.42], [s * 0.09, 0.006, -0.37], [s * 0.05, 0, -0.27], [s * 0.008, 0, -0.19]]));
+    parts.push(finGeometry([s * 0.045, -0.015, 0.105], [[s * 0.06, -0.015, 0.11], [s * 0.115, -0.022, 0.09], [s * 0.14, -0.028, 0.05], [s * 0.125, -0.028, 0.02], [s * 0.085, -0.022, 0.025], [s * 0.048, -0.015, 0.075]]));
+    parts.push(finGeometry([s * 0.045, -0.025, -0.03], [[s * 0.055, -0.025, -0.03], [s * 0.09, -0.032, -0.06], [s * 0.08, -0.032, -0.085], [s * 0.04, -0.025, -0.055]]));
+    parts.push(tagged(new THREE.SphereGeometry(0.0095, 6, 5).translate(s * 0.038, 0.016, 0.187).toNonIndexed(), 0, 1));
+    parts.push(finGeometry([s * 0.018, -0.008, 0.222], [[s * 0.022, -0.008, 0.226], [s * 0.05, -0.014, 0.236], [s * 0.022, -0.01, 0.219]]));
+  }
+  // dorsal fin along the back
+  parts.push(finGeometry([0, 0.045, 0], [[0, 0.054, 0.06], [0, 0.092, 0.035], [0, 0.084, -0.02], [0, 0.066, -0.075], [0, 0.034, -0.095]]));
+  return mergeGeometries(parts)!;
 }
 
 const koiVertexHead = /* glsl */ `
@@ -169,6 +306,7 @@ varying vec3 vKoiPos;
 varying vec3 vBaseColor;
 varying vec3 vPatchColor;
 varying float vSeed;
+varying vec2 vPart;
 `;
 
 // Travelling sine wave along the body; the tail swings far more than the head.
@@ -180,6 +318,9 @@ vKoiPos = position;
 vBaseColor = aBaseColor;
 vPatchColor = aPatchColor;
 vSeed = aSwim.z;
+vPart = uv;
+// fins beat gently on their own
+transformed.y += vPart.x * abs(position.x) * sin(aSwim.x * 0.6 + position.z * 12.0) * 0.18;
 `;
 
 const koiFragmentHead = /* glsl */ `
@@ -187,15 +328,26 @@ varying vec3 vKoiPos;
 varying vec3 vBaseColor;
 varying vec3 vPatchColor;
 varying float vSeed;
+varying vec2 vPart;
 `;
 
+// Large irregular patches over the back, a pale belly, rows of scales, thin pale fins and black eyes.
 const koiFragmentColor = /* glsl */ `
-float spots = sin(vKoiPos.z * 22.0 + vSeed * 7.0) * sin(vKoiPos.x * 40.0 + vSeed * 3.0) + sin(vKoiPos.z * 9.0 - vSeed * 5.0) * 0.8;
-vec4 diffuseColor = vec4(mix(vBaseColor, vPatchColor, smoothstep(0.1, 0.3, spots)), opacity);
+vec3 k = vKoiPos;
+float patches = sin(k.z * 19.0 + vSeed * 7.0 + sin(k.x * 46.0 + vSeed * 3.0) * 0.9) + 0.55 * sin(k.z * 41.0 - vSeed * 5.0 + k.x * 38.0) + k.y * 9.0;
+vec3 koi = mix(vBaseColor, vPatchColor, smoothstep(0.12, 0.26, patches));
+koi = mix(koi, vBaseColor * 0.5 + 0.45, smoothstep(0.0, -0.035, k.y) * 0.7);
+vec2 row = vec2(atan(k.x, k.y + 0.02) * 7.0, k.z * 95.0);
+row.x += mod(floor(row.y), 2.0) * 0.5;
+float scale = length(fract(row) - vec2(0.5, 0.15));
+koi *= 1.0 - 0.2 * smoothstep(0.5, 0.75, scale) * smoothstep(0.15, 0.11, k.z) * (1.0 - vPart.x);
+koi = mix(koi, mix(vBaseColor, vec3(1.0, 0.95, 0.88), 0.45) * (0.86 + 0.14 * sin(k.z * 260.0 + abs(k.x) * 180.0)), vPart.x);
+koi = mix(koi, vec3(0.015), vPart.y);
+vec4 diffuseColor = vec4(koi, opacity);
 `;
 
 function koiMaterial() {
-  const material = new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide });
+  const material = new THREE.MeshStandardMaterial({ roughness: 0.28, side: THREE.DoubleSide });
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = koiVertexHead + shader.vertexShader.replace('#include <begin_vertex>', koiVertexBody);
     shader.fragmentShader = (koiFragmentHead + shader.fragmentShader).replace('vec4 diffuseColor = vec4( diffuse, opacity );', koiFragmentColor);
@@ -213,7 +365,7 @@ export function Pond() {
 
   const scene = useMemo(() => {
     const r = rng(23);
-    const water = shareUniforms(waterMaterial(), waterLight);
+    const water = shareUniforms(waterMaterial(), { ...waterLight, ...waterMaps() });
     const time = water.uniforms.uTime;
 
     // Rocky rim with a sandy beach gap.
@@ -223,7 +375,7 @@ export function Pond() {
       const [x, z] = onEllipse(a, 1.03 + r() * 0.07);
       rocks.push({ x, z, s: 0.3 + r() * 0.35, yaw: r() * Math.PI * 2 });
     }
-    const rockMesh = new THREE.InstancedMesh(rockGeometry(3, 1), mossyStoneMaterial(0.5), rocks.length);
+    const rockMesh = new THREE.InstancedMesh(rockGeometry(3, 2, true), mossyStoneMaterial(0.5, pond.water), rocks.length);
     const m = new THREE.Matrix4();
     const q = new THREE.Quaternion();
     const e = new THREE.Euler();
@@ -245,22 +397,15 @@ export function Pond() {
       pads.push({ x, z, s, yaw: r() * Math.PI * 2, phase: r() * 10 });
     }
     const padMesh = new THREE.InstancedMesh(
-      new THREE.CircleGeometry(1, 18, 0.35, Math.PI * 2 - 0.35).rotateX(-Math.PI / 2),
-      new THREE.MeshStandardMaterial({ roughness: 0.6, side: THREE.DoubleSide }),
+      lilyPadGeometry(),
+      new THREE.MeshStandardMaterial({ roughness: 0.45, side: THREE.DoubleSide, vertexColors: true }),
       pads.length,
     );
-    pads.forEach((_, i) => padMesh.setColorAt(i, color.set(palette.leaf).offsetHSL((r() - 0.5) * 0.04, 0, (r() - 0.5) * 0.1)));
+    pads.forEach((_, i) => padMesh.setColorAt(i, color.set('#5B9440').offsetHSL((r() - 0.5) * 0.06, 0, (r() - 0.5) * 0.1)));
     padMesh.receiveShadow = true;
     const flowerPads = pads.slice(0, 3);
-    const flowerParts = [
-      { geometry: new THREE.ConeGeometry(0.14, 0.14, 6, 1, true).rotateX(Math.PI).translate(0, 0.07, 0), color: '#F4A6B8' },
-      { geometry: new THREE.ConeGeometry(0.08, 0.1, 5, 1, true).rotateX(Math.PI).translate(0, 0.08, 0), color: '#FCD9E1' },
-      { geometry: new THREE.SphereGeometry(0.03, 6, 4).translate(0, 0.08, 0), color: palette.yellow },
-    ].map(({ geometry, color: c }) => {
-      const mesh = new THREE.InstancedMesh(geometry, new THREE.MeshStandardMaterial({ color: c, flatShading: true, side: THREE.DoubleSide }), flowerPads.length);
-      mesh.castShadow = true;
-      return mesh;
-    });
+    const flowerMesh = new THREE.InstancedMesh(lotusGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, side: THREE.DoubleSide }), flowerPads.length);
+    flowerMesh.castShadow = true;
 
     // Reeds with cattail heads, kept to the far (north) side so they frame the pond without hiding it.
     const reeds: { x: number; z: number; h: number; phase: number; head: boolean }[] = [];
@@ -268,16 +413,18 @@ export function Pond() {
       const cluster = Math.floor(r() * 4);
       const a = Math.PI + 0.35 + cluster * 0.75 + (r() - 0.5) * 0.4;
       const [x, z] = onEllipse(a, 0.94 + r() * 0.14);
-      reeds.push({ x, z, h: 0.7 + r() * 0.6, phase: r() * 10, head: r() > 0.45 });
+      reeds.push({ x, z, h: 0.75 + r() * 0.65, phase: r() * 10, head: r() > 0.45 });
     }
-    const reedMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.018, 0.028, 1, 4).translate(0, 0.5, 0), new THREE.MeshStandardMaterial({ color: '#7E9A4C', flatShading: true }), reeds.length);
-    const headMesh = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.035, 0.14, 2, 6), new THREE.MeshStandardMaterial({ color: '#6B4A2E' }), reeds.length);
+    const reedMesh = new THREE.InstancedMesh(reedGeometry(), new THREE.MeshStandardMaterial({ color: '#6F8F42', roughness: 0.8, side: THREE.DoubleSide }), reeds.length);
+    // every reed turned its own way and a little greener or drier
+    reeds.forEach((_, i) => reedMesh.setColorAt(i, color.setRGB(0.8 + hash(i) * 0.5, 0.85 + hash(i + 50) * 0.25, 0.8)));
+    const headMesh = new THREE.InstancedMesh(new THREE.CapsuleGeometry(0.03, 0.17, 3, 8), new THREE.MeshStandardMaterial({ color: '#6B4A2E' }), reeds.length);
     reedMesh.castShadow = headMesh.castShadow = true;
 
     // Koi.
     const fish: Fish[] = Array.from({ length: FISH_COUNT }, () => {
       const [x, z] = onEllipse(r() * Math.PI * 2, FOUNTAIN_KEEP + 0.1 + r() * 0.35);
-      return { x, z, y: 0.1, heading: r() * Math.PI * 2, speed: 0.4, cruise: 0.3 + r() * 0.2, wander: 0, scare: 0, phase: r() * 10, scale: 0.8 + r() * 0.4, depth: 0.07 + r() * 0.06, rise: 0, nextRise: 3 + r() * 10 };
+      return { x, z, y: 0.1, heading: r() * Math.PI * 2, speed: 0.4, cruise: 0.3 + r() * 0.2, wander: 0, scare: 0, phase: r() * 10, scale: 0.85 + r() * 0.5, depth: 0.07 + r() * 0.06, rise: 0, nextRise: 3 + r() * 10 };
     });
     const fishGeometry = koiGeometry();
     const swim = new THREE.InstancedBufferAttribute(new Float32Array(FISH_COUNT * 3), 3).setUsage(THREE.DynamicDrawUsage);
@@ -307,7 +454,7 @@ export function Pond() {
     for (let i = 0; i < MAX_DROPS; i++) dropMesh.setMatrixAt(i, hidden);
     const drops: (Drop | null)[] = Array(MAX_DROPS).fill(null);
 
-    return { water, time, rocks, rockMesh, pads, padMesh, flowerPads, flowerParts, reeds, reedMesh, headMesh, fish, fishMesh, swim, drops, dropMesh, sand: sandMaterial(time) };
+    return { water, time, rocks, rockMesh, pads, padMesh, flowerPads, flowerMesh, reeds, reedMesh, headMesh, fish, fishMesh, swim, drops, dropMesh, sand: sandMaterial(time), surface: surfaceGeometry() };
   }, []);
 
   const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), e: new THREE.Euler(), p: new THREE.Vector3(), s: new THREE.Vector3(), up: new THREE.Vector3() }), []);
@@ -486,15 +633,15 @@ export function Pond() {
       scene.padMesh.setMatrixAt(i, m);
       if (i < scene.flowerPads.length) {
         m.compose(p, q, s.setScalar(1));
-        for (const part of scene.flowerParts) part.setMatrixAt(i, m);
+        scene.flowerMesh.setMatrixAt(i, m);
       }
     });
     scene.padMesh.instanceMatrix.needsUpdate = true;
-    for (const part of scene.flowerParts) part.instanceMatrix.needsUpdate = true;
+    scene.flowerMesh.instanceMatrix.needsUpdate = true;
 
     // Reeds sway in the wind.
     scene.reeds.forEach((reed, i) => {
-      q.setFromEuler(e.set(Math.sin(now * 1.4 + reed.phase) * 0.05 + 0.03, 0, Math.cos(now * 1.1 + reed.phase) * 0.06 - 0.04));
+      q.setFromEuler(e.set(Math.sin(now * 1.4 + reed.phase) * 0.05 + 0.03, reed.phase, Math.cos(now * 1.1 + reed.phase) * 0.06 - 0.04));
       scene.reedMesh.setMatrixAt(i, m.compose(p.set(reed.x, 0, reed.z), q, s.set(1, reed.h, 1)));
       up.set(0, reed.h, 0).applyQuaternion(q).add(p);
       scene.headMesh.setMatrixAt(i, m.compose(up, q, s.setScalar(reed.head ? 1 : 0)));
@@ -535,17 +682,15 @@ export function Pond() {
         <circleGeometry args={[1, 48]} />
         <meshStandardMaterial color="#E9D5A6" roughness={1} />
       </mesh>
-      <mesh position={[pond.x, 0.012, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx * 1.02, pond.rz * 1.02, 1]} material={scene.sand} receiveShadow>
+      <mesh position={[pond.x, 0.012, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx * 1.1, pond.rz * 1.1, 1]} material={scene.sand} receiveShadow>
         <circleGeometry args={[1, 48]} />
       </mesh>
       <mesh position={[pond.x, pond.water, pond.z]} rotation={[-Math.PI / 2, 0, 0]} scale={[pond.rx, pond.rz, 1]} material={scene.water}>
-        <circleGeometry args={[1, 64]} />
+        <primitive object={scene.surface} attach="geometry" />
       </mesh>
       <primitive object={scene.rockMesh} />
       <primitive object={scene.padMesh} />
-      {scene.flowerParts.map((part, i) => (
-        <primitive key={i} object={part} />
-      ))}
+      <primitive object={scene.flowerMesh} />
       <primitive object={scene.reedMesh} />
       <primitive object={scene.headMesh} />
       <primitive object={scene.fishMesh} />

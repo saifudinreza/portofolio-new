@@ -2,6 +2,8 @@
 
 A small, warm, hand-made island you drive around. Stylised miniature, not realistic. When in doubt: warmer, rounder, more saturated, never grey.
 
+Plants and water are the exception: grass, trees, the river and the koi pond lean towards natural shapes and light (slender blades, small veined leaves, clear water over gravel). Their colours still follow the warm palette below, and everything is still drawn in code.
+
 Bruno Simon's site is a reference for *density and colour confidence*, not for his world. Do not copy his assets, layout or palette (his is purple/pink at night, ours stays warm coral, teal and navy).
 
 ## Palette
@@ -28,7 +30,7 @@ Vegetation hues (grass, trees, bushes) live in their own shaders and `foliage.ts
 ## Materials
 
 - Flat or soft-gradient colours with `roughness` 0.8 to 1. No glossy plastic, no photographic textures.
-- Textures are drawn in code (`textures.ts`, `decorTextures.ts`, `foliageTextures.ts`); keep them low-frequency and tinted by the material colour.
+- Textures are drawn in code (`textures.ts`, `decorTextures.ts`, `foliageTextures.ts`); keep them low-frequency and tinted by the material colour. Leaves, bark, gravel and water ripples may carry finer detail.
 - Shapes are rounded or bevelled (`RoundedBoxGeometry`), low poly with smooth normals. Small props are instanced.
 - Anything that glows (lamps, lighthouse, headlights) uses an emissive material registered with `trackLamp` / `trackHeadlight` so it brightens at night.
 - People and animals are animated low-poly GLB models (`public/models/`, loaded through `rig.tsx`): one mesh each, vertex colours, no textures. Recolour them through their slots rather than adding materials.

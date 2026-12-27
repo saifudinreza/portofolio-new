@@ -6,8 +6,8 @@ import { WORLD_SIZE, scaled, distanceToSegment, isClear, pondDistance, rng, trai
 import { actors, type Actor } from './actors';
 import { carState } from './carState';
 import { windUniforms } from './wind';
-import { barkMap, leafClusterMap, needleMap, singleLeafMap } from './foliageTextures';
-import { canopyGeometry, coreGeometry, kinds, setCardShare, trunkGeometry } from './foliage';
+import { barkMap, blossomMap, foliageFillMap, leafClusterMap, needleMap, singleLeafMap } from './foliageTextures';
+import { canopyGeometry, coreGeometry, kinds, leafShading, setCardShare, trunkGeometry } from './foliage';
 import { useStore, type Tier } from '../store';
 
 const HALF = WORLD_SIZE / 2;
@@ -59,11 +59,12 @@ transformed.y -= dot(lean, lean) * k * ${(TREE_HEIGHT / 2).toFixed(1)};
 #endif
 `;
 
-function swayMaterial<T extends THREE.Material>(material: T, uniforms: Record<string, THREE.IUniform>, flutter = false) {
-  if (flutter) material.defines = { ...material.defines, LEAF_FLUTTER: '' };
+function swayMaterial<T extends THREE.Material>(material: T, uniforms: Record<string, THREE.IUniform>, leaves = false) {
+  if (leaves) material.defines = { ...material.defines, LEAF_FLUTTER: '' };
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = vertexHead + shader.vertexShader.replace('#include <begin_vertex>', vertexBody);
+    if (leaves) leafShading(shader);
   };
   return material;
 }
@@ -106,8 +107,7 @@ export function Trees() {
     const trees = layout();
     const r = rng(11);
     const uniforms = { uTime: { value: 0 }, ...windUniforms };
-    const leafTex = leafClusterMap();
-    const needleTex = needleMap();
+    const maps = { leaves: leafClusterMap(), blossoms: blossomMap(), needles: needleMap() };
     const bark = barkMap();
     const trunkDepth = swayMaterial(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), uniforms);
 
@@ -127,14 +127,14 @@ export function Trees() {
       attrs.push(attr);
       if (!mine.length) return;
 
-      const map = kind.texture === 'needles' ? needleTex : leafTex;
+      const map = maps[kind.texture];
       const trunkGeo = trunkGeometry(kind);
       const canopyGeo = canopyGeometry(kind, 100 + ki);
       const coreGeo = coreGeometry(kind);
       trunkGeo.setAttribute('aTree', attr);
       canopyGeo.setAttribute('aTree', attr);
       coreGeo.setAttribute('aTree', attr);
-      const core = new THREE.InstancedMesh(coreGeo, swayMaterial(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 }), uniforms), mine.length);
+      const core = new THREE.InstancedMesh(coreGeo, swayMaterial(new THREE.MeshStandardMaterial({ map: foliageFillMap(), vertexColors: true, roughness: 0.95 }), uniforms), mine.length);
       core.customDepthMaterial = trunkDepth;
       core.castShadow = core.receiveShadow = true;
       const trunk = new THREE.InstancedMesh(trunkGeo, swayMaterial(new THREE.MeshStandardMaterial({ color: kind.bark, map: bark, roughness: 0.95 }), uniforms), mine.length);

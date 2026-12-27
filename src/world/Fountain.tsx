@@ -6,17 +6,20 @@ import { pond } from './layout';
 import { mossyStoneMaterial } from './stone';
 import { mergeParts } from './geo';
 import { trackLamp } from './dayCycle';
+import { waterLight } from './waterLight';
+import { causticMap } from './waterTextures';
 import { useStore, type Tier } from '../store';
 
 /** How far from the pond's centre the koi and lily pads keep away (0 centre, 1 water's edge), so nothing swims through the stone. */
 export const FOUNTAIN_KEEP = 0.4;
 
 const GRAVITY = 9.8;
-const PER_STREAM = 8;
+const PER_STREAM = 14;
 /** Share of the water particles drawn per tier. */
-const WATER_SHARE: Record<Tier, number> = { low: 0.25, medium: 0.6, high: 1 };
+const WATER_SHARE: Record<Tier, number> = { low: 0.3, medium: 0.6, high: 1 };
 /** Beyond this distance from the camera the fountain stops animating and is hidden. */
 const FAR = 90;
+const UP = new THREE.Vector3(0, 1, 0);
 
 /** One jet of water: a ballistic arc from `from` to `to` taking `time` seconds, drawn as a train of droplets. */
 type Stream = { from: THREE.Vector3; vel: THREE.Vector3; time: number; offset: number; lands: boolean };
@@ -105,8 +108,19 @@ export function Fountain({ onRipple }: { onRipple: (x: number, z: number, streng
     const lowerWater = new THREE.CircleGeometry(0.9, 24).rotateX(-Math.PI / 2).translate(0, 1.2, 0);
     const upperWater = new THREE.CircleGeometry(0.54, 20).rotateX(-Math.PI / 2).translate(0, 1.94, 0);
     // soft foam ring where the lower jets land in the pond
-    const foam = new THREE.RingGeometry(1.32, 1.9, 36).rotateX(-Math.PI / 2).translate(0, pond.water + 0.012, 0);
-    const foamMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF', transparent: true, opacity: 0.2, depthWrite: false });
+    const foam = new THREE.RingGeometry(1.32, 1.9, 36, 4).rotateX(-Math.PI / 2).translate(0, pond.water + 0.012, 0);
+    const foamUv = foam.getAttribute('uv');
+    const foamPos = foam.getAttribute('position');
+    const foamFade: number[] = [];
+    for (let i = 0; i < foamPos.count; i++) {
+      const [x, z] = [foamPos.getX(i), foamPos.getZ(i)];
+      foamUv.setXY(i, x * 0.8, z * 0.8);
+      // strongest where the jets land, gone at the outer rim
+      const d = Math.hypot(x, z);
+      foamFade.push(1, 1, 1, d < 1.35 || d > 1.88 ? 0 : 1);
+    }
+    foam.setAttribute('color', new THREE.Float32BufferAttribute(foamFade, 4));
+    const foamMat = new THREE.MeshBasicMaterial({ color: '#FFFFFF', alphaMap: causticMap(), vertexColors: true, transparent: true, opacity: 0.5, depthWrite: false });
 
     // jets, as ballistic arcs from the koi's mouth, the upper rim and the lower rim
     const streams: Stream[] = [];
@@ -128,7 +142,7 @@ export function Fountain({ onRipple }: { onRipple: (x: number, z: number, streng
     const total = streams.length * PER_STREAM;
     const drops = new THREE.InstancedMesh(
       new THREE.IcosahedronGeometry(1, 0),
-      new THREE.MeshStandardMaterial({ color: '#E8FAF7', emissive: '#9FE3DA', emissiveIntensity: 0.25, roughness: 0.2, transparent: true, opacity: 0.85 }),
+      new THREE.MeshStandardMaterial({ color: '#DDF1EF', roughness: 0.08, transparent: true, opacity: 0.55, depthWrite: false }),
       total,
     );
     drops.frustumCulled = false;
@@ -154,7 +168,7 @@ export function Fountain({ onRipple }: { onRipple: (x: number, z: number, streng
     [scene],
   );
 
-  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Vector3() }), []);
+  const tmp = useMemo(() => ({ m: new THREE.Matrix4(), q: new THREE.Quaternion(), p: new THREE.Vector3(), s: new THREE.Vector3(), c: new THREE.Vector3(), d: new THREE.Vector3() }), []);
 
   useFrame(({ clock, camera }) => {
     const g = group.current;
@@ -176,8 +190,12 @@ export function Fountain({ onRipple }: { onRipple: (x: number, z: number, streng
       const phase = (now / st.time + st.offset + slot / PER_STREAM) % 1;
       const t = phase * st.time;
       tmp.p.set(st.from.x + st.vel.x * t, st.from.y + st.vel.y * t - 0.5 * GRAVITY * t * t, st.from.z + st.vel.z * t);
-      const size = 0.04 + 0.012 * Math.sin(phase * Math.PI);
-      tmp.m.compose(tmp.p, tmp.q.identity(), tmp.s.set(size, size * 1.4, size));
+      // stretched along the way it is falling, so a train of drops reads as one jet
+      const vy = st.vel.y - GRAVITY * t;
+      const speed = Math.hypot(st.vel.x, vy, st.vel.z) || 1;
+      tmp.q.setFromUnitVectors(UP, tmp.d.set(st.vel.x / speed, vy / speed, st.vel.z / speed));
+      const size = 0.02 + 0.007 * Math.sin(phase * Math.PI) + 0.004 * Math.sin(j * 7.3);
+      tmp.m.compose(tmp.p, tmp.q, tmp.s.set(size, size * (1.6 + speed * 0.7), size));
       drops.setMatrixAt(j, tmp.m);
     }
     drops.instanceMatrix.needsUpdate = true;
@@ -188,7 +206,8 @@ export function Fountain({ onRipple }: { onRipple: (x: number, z: number, streng
       const [lx, lz] = scene.landings[Math.floor(Math.random() * scene.landings.length)];
       ripple.current(pond.x + lx, pond.z + lz, 0.5, now);
     }
-    scene.foamMat.opacity = 0.16 + 0.07 * Math.sin(now * 2.3);
+    scene.foamMat.opacity = 0.5 + 0.12 * Math.sin(now * 2.3);
+    scene.foamMat.color.setScalar(waterLight.uAmbient.value); // unlit, so dim it by hand at night
   });
 
   return (

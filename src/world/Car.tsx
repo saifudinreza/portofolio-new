@@ -33,6 +33,9 @@ const BASE_FOV = 38;
 const FOV_EXTRA = 4; // the view widens by this much at full boost speed
 const CAMERA_MIN_DIST = 6; // the camera is never pulled closer to the car than this by a wall
 const RIDE_HEIGHT = 0.4; // distance from body centre to the bottom of the wheels
+const GROUND_PROBE = 0.1; // radius of the ball that feels for the ground
+const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 };
+const DOWN = { x: 0, y: -1, z: 0 };
 const ROLLING_RESISTANCE = 2; // constant deceleration when coasting, m/s²
 const PARK_SPEED = 0.3; // below this with no throttle the parking brake holds the car
 const JUMP_SPEED = 7.5; // upward speed of a jump; with gravity 25 that is about 1.1 m high
@@ -218,9 +221,10 @@ export function Car() {
     const latSpeed = vel.x * right.x + vel.z * right.z;
     const mass = rb.mass();
 
-    // Ground check with a short ray straight down.
-    const ray = new rapier.Ray({ x: pos.x, y: pos.y, z: pos.z }, { x: 0, y: -1, z: 0 });
-    const hit = world.castRay(ray, RIDE_HEIGHT + 0.35, true, undefined, undefined, undefined, rb);
+    // Ground check: a small ball dropped straight down. A ray slips through the seams between the 1 m cells of the
+    // ground's heightfield, and most teleport spots sit exactly on one: the car then counted as airborne for good.
+    const reach = RIDE_HEIGHT + 0.35 - GROUND_PROBE;
+    const hit = world.castShape(pos, NO_ROTATION, DOWN, new rapier.Ball(GROUND_PROBE), 0, reach, true, undefined, undefined, undefined, rb);
     const grounded = !!hit;
     carState.grounded = grounded;
     carState.speed = fwdSpeed;
